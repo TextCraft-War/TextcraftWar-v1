@@ -1,0 +1,90 @@
+{
+    "name": "koishi-plugin-textgame-war",
+    "version": "0.65.12",
+    "imports": {
+        "#/*": [
+            "./src/*.ts",
+            "./src/*/index.ts"
+        ],
+        "#ctx/*": [
+            "./src/contexts/*.ts",
+            "./src/contexts/*/index.ts"
+        ],
+        "#shared/*": [
+            "./src/shared/*.ts",
+            "./src/shared/*/index.ts"
+        ]
+    },
+    "contributors": [
+        "Xiao-xiaochen <200345727+Xiao-xiaochen@users.noreply.github.com>",
+        "Oppenheymu <Oppenheymu@gmail.com>"
+    ],
+    "main": "lib/index.cjs",
+    "types": "lib/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.cjs"
+        },
+        "./package.json": "./package.json"
+    },
+    "type": "module",
+    "workspaces": [
+        "."
+    ],
+    "files": [
+        "lib",
+        "dist"
+    ],
+    "homepage": "https://github.com/Oppenheymu/koishi-plugin-textgame-war",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Oppenheymu/koishi-plugin-textgame-war.git"
+    },
+    "keywords": [
+        "chatbot",
+        "koishi",
+        "plugin"
+    ],
+    "koishi": {
+        "description": {
+            "zh": "Koishi史上最强文游(未完成品)"
+        },
+        "service": {
+            "required": [
+                "database",
+                "cron",
+                "amIAlt"
+            ]
+        }
+    },
+    "scripts": {
+        "build": "tsdown",
+        "生成文案": "node scripts/生成文案.ts",
+        "文案守卫": "node scripts/文案守卫.ts",
+        "typecheck": "node node_modules/@typescript/native/bin/tsc --noEmit",
+        "lint": "biome lint .",
+        "format": "biome format --write .",
+        "check": "node node_modules/@biomejs/biome/bin/biome check . && node node_modules/@typescript/native/bin/tsc --noEmit && node scripts/文案守卫.ts",
+        "fix": "biome check --write . && yarn typecheck",
+        "changeset": "changeset",
+        "release": "changeset version && yarn build && npm publish --access public"
+    },
+    "peerDependencies": {
+        "koishi": "^4.17.4",
+        "koishi-plugin-am-i-alt": "*",
+        "koishi-plugin-cron-fix": "*"
+    },
+    "dependencies": {
+        "canvas": "^3.2.3",
+        "dayjs": "^1.11.13",
+        "sqids": "^0.3.0"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "2.5.9",
+        "@changesets/cli": "^2.31.1",
+        "@types/node": "^26.1.2",
+        "@typescript/native": "npm:typescript@7.0.2",
+        "tsdown": "^0.22.14"
+    }
+}

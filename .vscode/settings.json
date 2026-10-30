@@ -1,0 +1,39 @@
+{
+    // --- 核心编辑器设置 ---
+    "editor.formatOnSave": true,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "editor.wordWrap": "on",
+
+    // --- Biome 配置 (替代 Prettier 的高性能方案) ---
+    "editor.defaultFormatter": "biomejs.biome",
+    "[typescript]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[typescriptreact]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[javascript]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[javascriptreact]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[json]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[jsonc]": { "editor.defaultFormatter": "vscode.json-language-features" },
+
+    // 保存时让 Biome 自动修复并整理导入（官方推荐键）
+    "editor.codeActionsOnSave": {
+        "source.fixAll.biome": "explicit"
+    },
+
+    // --- Error Lens (根据你截图中的插件) ---
+    "errorLens.enabledDiagnosticLevels": ["error", "warning"],
+    "errorLens.fontStyleItalic": true,
+    "errorLens.messageMaxChars": 0,
+
+    // --- Path Intellisense ---
+    "path-intellisense.extensionOnImport": true,
+
+    // --- Material Icon Theme ---
+    "workbench.iconTheme": "material-icon-theme",
+
+    // --- 针对 Pretty TypeScript Errors 的优化 ---
+    "typescript.format.enable": false,
+
+    // --- 编辑器视觉辅助 ---
+    "editor.guides.bracketPairs": "active",
+    "editor.inlineSuggest.enabled": true
+}
