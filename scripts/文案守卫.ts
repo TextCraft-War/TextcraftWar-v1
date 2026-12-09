@@ -12,7 +12,43 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const 仓库根 = join(dirname(fileURLToPath(import.meta.url)), "..");
-const 扫描根目录 = join(仓库根, "src", "interfaces");
+const 扫描文件列表 = [
+    "src/世界/地图/查看地图指令.ts",
+    "src/世界/版本日志指令.ts",
+    "src/信号塔/信号塔指令.ts",
+    "src/改名/改名指令.ts",
+    "src/管理/常规管理指令.ts",
+    "src/管理/稽查指令.ts",
+    "src/管理/预设指令.ts",
+    "src/管理/预设地区/预设地区指令.ts",
+    "src/管理/预设地区/预设地区生成.ts",
+    "src/玩家/注册与签到指令.ts",
+    "src/玩家/跨端指令.ts",
+    "src/玩家/玩家查询指令.ts",
+    "src/玩家/军事查询指令.ts",
+    "src/玩家/工人指令.ts",
+    "src/玩家/资源开采指令.ts",
+    "src/玩家/科技指令.ts",
+    "src/玩家/地堡指令.ts",
+    "src/玩家/生产/民用生产指令.ts",
+    "src/玩家/生产/军事生产指令.ts",
+    "src/玩家/生产/军事生产物品库.ts",
+    "src/地区/驻扎指令.ts",
+    "src/地区/地区查询指令.ts",
+    "src/地区/战略查询指令.ts",
+    "src/地区/资源指令.ts",
+    "src/地区/战略设施指令.ts",
+    "src/地区/权限指令.ts",
+    "src/地区/建筑/建筑配置.ts",
+    "src/地区/建筑/常规建筑指令.ts",
+    "src/地区/建筑/特殊设施指令.ts",
+    "src/联军/查询指令.ts",
+    "src/联军/权限与分配指令.ts",
+    "src/联军/生命周期指令.ts",
+    "src/军事/军队管理指令.ts",
+    "src/军事/补给与行动指令.ts",
+    "src/军事/查询指令.ts",
+];
 const 白名单路径 = join(仓库根, "scripts", "文案白名单.json");
 
 interface 白名单条目 {
@@ -264,7 +300,8 @@ function 执行扫描(白名单: 白名单文件): {
     const 文件级命中 = new Set<string>();
     const 各文件: 文件泄漏[] = [];
 
-    for (const 全路径 of 收集ts文件(扫描根目录).sort()) {
+    const 目标文件列表 = 扫描文件列表.map((f) => join(仓库根, f)).filter((f) => existsSync(f)).sort();
+    for (const 全路径 of 目标文件列表) {
         const 相对路径 = relative(仓库根, 全路径).replaceAll("\\", "/");
         const 源码 = readFileSync(全路径, "utf8");
         const 行数组 = 源码.split("\n");
@@ -303,7 +340,7 @@ function 执行扫描(白名单: 白名单文件): {
         if (泄漏.length > 0) 各文件.push({ 相对路径, 泄漏 });
     }
 
-    return { 各文件, 全局模式命中, 条目命中, 文件级命中 };
+    return { 各文件, 全局模式命中, 条目命中, 文件级命中, 扫描数: 目标文件列表.length };
 }
 
 function 读取白名单(): 白名单文件 {
@@ -316,7 +353,7 @@ function main(): number {
     const 模式统计 = process.argv.includes("--统计");
     const 模式登记 = process.argv.includes("--登记文件级");
     const 白名单 = 读取白名单();
-    const { 各文件, 全局模式命中, 条目命中, 文件级命中 } = 执行扫描(白名单);
+    const { 各文件, 全局模式命中, 条目命中, 文件级命中, 扫描数 } = 执行扫描(白名单);
 
     if (模式登记) {
         const 现有 = new Map((白名单.文件级 ?? []).map((x) => [x.file, x.reason]));
@@ -336,9 +373,7 @@ function main(): number {
     const 泄漏总数 = 各文件.reduce((和, { 泄漏 }) => 和 + 泄漏.length, 0);
 
     if (模式统计) {
-        console.log(
-            `[文案守卫] 扫描 ${收集ts文件(扫描根目录).length} 个文件，泄漏 ${泄漏总数} 处：`,
-        );
+        console.log(`[文案守卫] 扫描 ${扫描数} 个文件，泄漏 ${泄漏总数} 处：`);
         for (const { 相对路径, 泄漏 } of 各文件.sort((a, b) => b.泄漏.length - a.泄漏.length)) {
             console.log(`  ${String(泄漏.length).padStart(3)}  ${相对路径}`);
         }

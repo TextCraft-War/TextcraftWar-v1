@@ -42,14 +42,6 @@
             "#/*": [
                 "./src/*.ts",
                 "./src/*/index.ts"
-            ],
-            "#ctx/*": [
-                "./src/contexts/*.ts",
-                "./src/contexts/*/index.ts"
-            ],
-            "#shared/*": [
-                "./src/shared/*.ts",
-                "./src/shared/*/index.ts"
             ]
         }
     },

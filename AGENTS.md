@@ -1,43 +1,46 @@
 # AGENTS.md — AI 代理协作指南
 
-本文件供 AI 编码代理（Claude Code / Trae / Cursor 等）阅读。做人先读这里，再动手。
+本文件供 AI 编码代理阅读，动手前请先了解项目结构与硬性约束。
 
 ## 项目概况
 
 - Koishi 聊天机器人插件：多平台文字战争游戏（简称"文游"）
-- 语言：TypeScript（strict 全开），**代码标识符用中文**（函数/变量/类型均为中文命名）
+- 语言：TypeScript（strict 全开），**代码标识符用中文**（函数、变量、类型与业务文件均采用中文命名）
 - 模块系统：**NodeNext**（相对导入必须带 `.js` 扩展名）
-- 构建：esbuild（经父 workspace 的 yakumo 打包），**不要直接 `node` 跑 src 下的 TS/JS**
-- 架构：DDD 限界上下文 + 分层，边界由 fallow 守护（见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)）
+- 构建：tsdown 打包至 `lib/`，**不要直接 `node` 跑 `src/` 下的 TS/JS**
+- 架构：按业务域垂直聚拢的扁平目录结构，边界由 [.fallowrc.json](.fallowrc.json) 守护（见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)）
 
-## 验证命令（改完必须全部通过）
-
-```bash
-yarn typecheck         # 类型检查（TS7 native），0 错误
-yarn biome check .     # 代码风格，全绿（0 error）
-yarn build             # tsdown 构建，成功产出
-yarn check             # = biome check . + typecheck + 文案守卫，一把梭
-```
-
-辅助命令：`yarn fix`（biome 自动修复 + 类型检查）、`yarn lint` / `yarn format`（单跑 lint / 格式化）、`yarn 生成文案`（改了 i18n 字典后必须跑，见「文案 i18n」节）、`yarn 文案守卫`（单跑守卫，`--统计` 仅计数）。发版走 changesets：`yarn changeset` 记变更，`yarn release` 出包（见 .changeset/README.md）。
-
-另可用（低频，架构守卫）：
+## 验证命令（改动后必须全部通过）
 
 ```bash
-npx fallow dead-code    # 架构边界 + 死代码，0 issues
-npx fallow dupes        # 重复率参考值 ~4.1%，别显著推高
+bun run check          # biome check + typecheck + 文案守卫
+bun run build          # tsdown 构建产物至 lib/
 ```
 
-## 目录速览（各层职责详见对应目录下 README.md）
+常用单步命令：
+
+- `bun run typecheck`：仅跑 TS7 类型检查（`tsc --noEmit`）
+- `bun run fix`：biome 自动修复并做类型检查
+- `bun run 生成文案`：修改 i18n 字典后同步类型定义与 `en-US` 字典
+- `bun run 文案守卫`：检查指令层是否存在硬编码中文文案（`--统计` 仅统计）
+
+## 目录速览
 
 ```
 src/
-├── composition/    组合根：装配一切（唯一可引用所有层的地方）
-├── config/         配置：koishi Schema、默认值、运行时配置
-├── contexts/       ★ 限界上下文：核心业务（7 个上下文，内部 domain/application/infrastructure 三层）
-├── infrastructure/ 技术基础设施：随机数/Sqids/版本日志/插件加载 等纯工具
-├── interfaces/     接口适配层：聊天指令（commands）+ 管理指令（admin）
-└── shared/         共享内核：格式化/会话/违禁词/事件/跨域类型
+├── index.ts        插件入口：加载配置、数据库表与总装配
+├── 数据库.ts        统一注册各业务域数据表
+├── 装配.ts          统一挂载各业务域服务、定时任务与指令集
+├── 配置/            Koishi Schema、默认值与运行时配置
+├── 共享/            跨业务域通用工具：格式化、会话守卫、违禁词、事件、i18n 与公共类型
+├── 玩家/            玩家注册、签到、跨端、工人、资源开采、科技、地堡与生产
+├── 联军/            联军生命周期、成员权限、政体、资本统计与查询
+├── 地区/            地区地理坐标、驻扎、资源、战略设施、权限与建筑
+├── 军事/            军队管理、行军、装备补给、军衔、战斗结算与战报调度
+├── 世界/            地图生成、全服统计、调度任务与版本日志
+├── 信号塔/          新闻播报、地区与联军信号通知及后台推送
+├── 改名/            玩家、地区、联军改名工单与审核
+└── 管理/            管理员常规管理、稽查与预设地区工具
 ```
 
 ## 硬性规则
@@ -45,70 +48,38 @@ src/
 ### 导入
 
 - 相对导入**必须带 `.js`**：`import { x } from "./共享.js"`（NodeNext 要求，`.ts` 源文件也要写 `.js`）
-- 别名导入**不带扩展名**：
-  - `#/xxx` → `src/xxx`（config / infrastructure / composition / interfaces）
-  - `#ctx/xxx` → `src/contexts/xxx`（跨上下文**只用根 barrel**：`#ctx/military`，禁止 `#ctx/military/domain/...` 深入别人家）
-  - `#shared/xxx` → `src/shared/xxx`
-- 上下文内部互访用深路径（如 `#ctx/military/domain/battle/骰子结算`）
-- 唯一豁免：`ctx-beacon` 允许深读 `ctx-coalition`、`ctx-region`（支撑上下文，已在 .fallowrc.json 备案）
+- 别名导入**不带扩展名**：统一使用 `#/*` 映射到 `src/*`（如 `#/配置`、`#/共享/文案`、`#/玩家`）
+- 跨业务域调用优先通过目标业务域根 `index.ts` 导入（如 `#/军事`、`#/地区`）；仅在共享类型或明确需要时才引用内部模块
 
-### 命名约定（详见 docs/ARCHITECTURE.md 第二节）
+### 命名约定
 
-| 对象 | 规则 | 正例 | 反例 |
-|---|---|---|---|
-| 架构/技术/子域目录 | 英文 kebab-case | `domain` `application` `battle` `gdp-stats` | `战斗` `生产总值统计` |
-| interfaces 指令分组目录 | 中文，**不带「相关」** | `查询` `权限` `生命周期` | `查询相关` |
-| 业务文件 | 中文名 | `工单服务.ts` `制取.ts` | |
-| 技术文件 | 英文小写 | `index.ts` `types.ts` `utils.ts` | |
-| 数据表文件 | 中文 + 「表」后缀 | `玩家配置表.ts` | `player-config.ts` |
-| 指令数组导出 | `<分组>指令` | `查询指令` `跨端指令` | `查询相关指令` `个人相关` |
-| 装配数组 | `<域>插件列表`/`<域>服务列表` | `军事服务列表` | |
+- **业务域与子目录**：中文命名，不带冗余前缀或「相关」后缀（如 `玩家/生产/`、`地区/建筑/`、`军事/战斗结算/`、`世界/地图/`）
+- **业务文件**：中文命名，按职责聚拢（如 `类型.ts`、`数据表.ts`、`查询与守卫.ts`、`xxx指令.ts`）
+- **技术基础设施文件**：保留约定文件名（如 `index.ts`、`runtime-resolver.ts`）
+- **指令与装配导出**：指令数组导出 `<分组>指令`（如 `玩家查询指令`），服务或插件集合导出 `<域>服务列表` / `<域>插件列表`
 
 ### 文案 i18n（强制，守卫会拦）
 
-用户可见文案**只写在** `src/shared/i18n/字典/zh-CN/` 片段目录（单一事实源，
-按上下文一片段 + root.ts 顶层散键；键层级
-`textwar.<上下文>.<分组>.<指令>.<键>`），改完必须跑 `yarn 生成文案`（同步类型
-`文案键.ts`、`zh-CN/index.ts` 合并出口与 `字典/en-US/`）。指令层只准用类型安全 helper：回复用
-`带横幅回复`、取句用 `取文案`、校验失败 `抛文案错误`，catch 统一
-`指令错误转文本`——键拼错/参数漏传在 `yarn typecheck` 直接红，硬编码中文字符串
-被 `yarn check` 里的文案守卫拦截（未迁移文件在 `scripts/文案白名单.json` 文件级
-白名单登记，迁一个删一个）。**禁止**在指令文件里 `ctx.i18n.define` 或定义局部
-文案对象。详见 [docs/i18n/方案.md](docs/i18n/方案.md)，逐文件迁移指引见
-[docs/i18n/迁移清单.md](docs/i18n/迁移清单.md)。
+用户可见文案**只写在** `src/共享/i18n/字典/zh-CN/` 片段目录（单一事实源，按业务域划分片段 + `root.ts` 顶层键；键层级 `textwar.<域>.<分组>.<指令>.<键>`）。改完字典后必须执行 `bun run 生成文案`（同步类型 `文案键.ts`、`zh-CN/index.ts` 合并出口与 `字典/en-US/`）。指令层统一使用类型安全 helper：`带横幅回复`、`取文案`、`抛文案错误` 与 `指令错误转文本`；硬编码中文字符串会被 `scripts/文案守卫.ts` 拦截（合法数据标识符例外需登记在 `scripts/文案白名单.json`）。**禁止**在指令文件内调用 `ctx.i18n.define` 或定义局部文案字典。
 
-### 分层依赖（fallow boundaries 强制）
+### 边界依赖（`.fallowrc.json` 守护）
 
-```
-composition → 一切
-interfaces  → ctx 根 barrel + shared + config/infrastructure
-contexts    → 其他 ctx 根 barrel + shared + config
-shared/config → 只有 config（对 ctx 仅 allowTypeOnly 类型豁免）
-```
-
-违反会直接被 `npx fallow dead-code` 报 boundary violation。
+- `入口`（`index.ts`、`数据库.ts`、`装配.ts`）：可引用 `配置/`、`共享/` 与所有业务域
+- `业务域`（`玩家/`、`联军/`、`地区/`、`军事/`、`世界/`、`信号塔/`、`改名/`、`管理/`）：可引用 `配置/`、`共享/` 与其他业务域
+- `配置/` 与 `共享/`：只能互相引用，禁止反向依赖具体业务域
 
 ### 指令注册模式
 
-新指令文件导出 `export function xxx指令(ctx: Context)`，内部 `ctx.command(...).action(...)`，然后在对应分组的 `index.ts` 汇入指令数组，最终由 composition/指令集.ts 装配。指令 action 内惯例：`try { ...守卫检查 → 领域工作流 } catch (e) { return (e as Error).message }`。
+指令文件导出 `export function xxx指令(ctx: Context)`，内部通过 `ctx.command(...).action(...)` 注册，然后在所属业务域 `index.ts` 汇入指令数组，最终由 `src/装配.ts` 统一挂载。指令 `action` 内统一使用 `try { ... } catch (e) { return 指令错误转文本(ctx, e); }` 处理异常。
 
 ## 已知陷阱
 
-- **Windows + IDE 句柄锁**：`git mv` 目录偶发 Permission denied，逐文件 mv 再删空目录即可
-- **运行时 JSON 资产**：`new URL("../../../assets/xxx.json", import.meta.url)` 依赖构建后目录结构，改目录层级时要同步改相对层数
-- **fallow 的 dynamicallyLoaded**：war/ 指令目录等 17 个未接线模块已登记在 .fallowrc.json，勿删
-- **biome 导入排序**：中文导入路径排序不理想时，文件头加 `// biome-ignore assist/source/organizeImports: 中文不好排序啊`
-- **lib/ 目录**：旧结构构建产物，不代表当前源码结构，勿参考
+- **Windows 句柄锁**：移动或删除目录偶发 Permission denied，可逐文件移动后再清理空目录
+- **运行时 JSON 资产**：`new URL("../../assets/xxx.json", import.meta.url)` 依赖源文件相对根目录 `assets/` 的层数，移动文件层级时必须同步调整相对层数
+- **Biome 导入排序**：中文导入路径排序不符合预期时，在文件头加 `// biome-ignore assist/source/organizeImports: 中文不好排序啊`
+- **lib/ 目录**：构建产物目录，修改源码以 `src/` 为准，不要手改 `lib/`
 
-## 文档地图
+## 相关文档
 
-| 文档 | 内容 |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 整体架构、依赖规则、上下文清单、命名约定全文 |
-| [src/contexts/README.md](src/contexts/README.md) | 限界上下文层 |
-| [src/interfaces/README.md](src/interfaces/README.md) | 接口适配层 |
-| [src/shared/README.md](src/shared/README.md) | 共享内核 |
-| [src/infrastructure/README.md](src/infrastructure/README.md) | 技术基础设施 |
-| [src/config/README.md](src/config/README.md) | 配置层 |
-| [src/composition/README.md](src/composition/README.md) | 组合根 |
-| [HANDOVER.md](HANDOVER.md) | DDD 重构过程记录、遗留项 |
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：整体架构、依赖边界、业务域结构与命名约定
+- [docs/i18n/方案.md](docs/i18n/方案.md)：i18n 字典组织与文案守卫规范

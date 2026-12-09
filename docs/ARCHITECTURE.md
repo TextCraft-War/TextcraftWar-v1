@@ -1,142 +1,108 @@
 # ARCHITECTURE — 整体架构
 
-> 项目按 DDD（领域驱动设计）组织：先按**限界上下文**切分业务，上下文内部再按**分层架构**（domain / application / infrastructure）。层间依赖方向由 [.fallowrc.json](../.fallowrc.json) 的 boundaries 规则强制守护。
+项目采用**按业务域垂直聚拢**的扁平结构：每个业务域目录内部就近存放该域的类型定义、数据表注册、领域逻辑、工作流与指令注册，不再拆分为平行的 `contexts / interfaces / composition` 多棵目录树，也不强行套用 `domain / application / infrastructure` 三层空壳。
 
-## 一、架构总览
+## 一、架构总览与依赖边界
 
 ```
                         ┌──────────────┐
                         │  index.ts    │  插件入口
                         └──────┬───────┘
-                               │ 装配
-                        ┌──────▼───────┐
-                        │ composition  │  组合根（可引用一切）
-                        └──────┬───────┘
-              ┌────────────────┼────────────────┐
-              │                │                │
-      ┌───────▼──────┐ ┌──────▼───────┐ ┌──────▼──────┐
-      │  interfaces  │ │   contexts   │ │   shared    │
-      │  指令/管理集  │ │ ★ 限界上下文  │ │  共享内核    │
-      └───────┬──────┘ └──────┬───────┘ └─────────────┘
-              │               │                ▲
-              │        ┌──────▼───────┐        │
-              └───────►│   config     │◄───────┘
-                      │ infrastructure│
-                      └──────────────┘
+                               │
+                 ┌─────────────┴─────────────┐
+                 ▼                           ▼
+         ┌──────────────┐            ┌──────────────┐
+         │  数据库.ts    │            │   装配.ts     │
+         └──────┬───────┘            └──────┬───────┘
+                └─────────────┬─────────────┘
+                              ▼
+             ┌────────────────────────────────┐
+             │  业务域（玩家/联军/地区/军事/     │
+             │  世界/信号塔/改名/管理）         │
+             └────────┬──────────────┬────────┘
+                      ▼              ▼
+              ┌──────────────┐ ┌──────────────┐
+              │   共享/       │ │    配置/      │
+              └──────────────┘ └──────────────┘
 ```
 
-**依赖只会向下/向右，永不向上。** 具体规则：
+边界规则由 [.fallowrc.json](../.fallowrc.json) 的 `boundaries` 守护：
 
-| 来源层 | 允许引用 |
-|---|---|
-| index.ts（入口） | composition、config、shared、interfaces、各 ctx 根 |
-| composition（组合根） | 一切（含各 ctx 深层模块） |
-| interfaces（指令层） | config、shared、infrastructure、**各 ctx 根 barrel** |
-| contexts（上下文） | config、shared、**其他 ctx 根 barrel**、自身深层 |
-| shared / config | 仅 config；对 ctx 只有 `allowTypeOnly`（纯类型豁免） |
-
-验证：`npx fallow dead-code` → boundary violations 必须为 0。
-
-## 二、六大分层职责
-
-| 分层 | 职责 | 不负责 | 详见 |
-|---|---|---|---|
-| [src/contexts/](../src/contexts/) | 全部业务逻辑：领域规则、用例编排、数据表定义 | 聊天指令解析、配置声明 | [README](../src/contexts/README.md) |
-| [src/interfaces/](../src/interfaces/) | 与用户的对话适配：指令注册、参数解析、回复文案 | 业务规则、数据库访问细节 | [README](../src/interfaces/README.md) |
-| [src/shared/](../src/shared/) | 跨上下文共享内核：格式化、会话守卫、违禁词、领域事件、跨域类型 | 任何具体业务的规则 | [README](../src/shared/README.md) |
-| [src/infrastructure/](../src/infrastructure/) | 技术基础设施：随机数、Sqids、版本日志、插件加载、游戏资源 | 业务逻辑 | [README](../src/infrastructure/README.md) |
-| [src/config/](../src/config/) | 配置声明与存取：koishi Schema、默认值、运行时配置 | 读取配置后的业务判断 | [README](../src/config/README.md) |
-| [src/composition/](../src/composition/) | 组合根：装配指令集/服务集/管理集/数据库表 | 业务逻辑 | [README](../src/composition/README.md) |
-
-## 三、限界上下文清单（src/contexts/）
-
-每个上下文是独立业务域，对外只暴露根 `index.ts`（barrel），跨上下文禁止深路径访问。
-
-| 上下文 | 域 | 内部子域 |
+| 分区 | 包含路径 | 允许引用 |
 |---|---|---|
-| `player` | 玩家 | 注册/资料/工人/科技/守卫/更新 |
-| `coalition` | 联军 | 生命周期/权限/政体/贡献/查询；用例：power-dynamics、gdp-stats |
-| `region` | 地区 | geography（地理）/ construction（建筑）/ 守卫/权限/分配 |
-| `military` | 军事 | workflow（军队工作流）/ battle（战斗结算）/ 属性聚合/行军 |
-| `beacon` | 信号塔 | domain（news/district/coalition）+ application/backend（后台通知） |
-| `naming` | 改名审核 | domain/工单 + application/工单服务 |
-| `world` | 世界 | mapgen（地图生成）/ stats（全服统计）/ scheduler（调度）/ 全球数据 |
+| `entrypoint` | `src/index.ts`、`src/数据库.ts`、`src/装配.ts` | `entrypoint`、`config`、`shared`、`domains` |
+| `domains` | `src/玩家/**`、`src/联军/**`、`src/地区/**`、`src/军事/**`、`src/世界/**`、`src/信号塔/**`、`src/改名/**`、`src/管理/**` | `config`、`shared`、`domains` |
+| `shared` | `src/共享/**` | `config`、`shared` |
+| `config` | `src/配置/**` | `config`、`shared` |
 
-### 上下文内部三层
+`配置/` 与 `共享/` 不允许反向依赖任何业务域；所有运行时服务挂载与数据表注册收口于 `src/数据库.ts` 和 `src/装配.ts`。
 
-```
-contexts/<name>/
-├── index.ts            # 唯一公共出口（barrel）
-├── domain/             # 领域层：实体、类型、纯业务规则、领域服务
-│   └── types/          # 领域类型定义
-├── application/        # 应用层：用例编排、调度（cron）、跨领域流程
-└── infrastructure/     # 基础设施层：koishi 数据表声明与访问
-```
+## 二、目录职责清单
 
-依赖方向：`application → domain`、`infrastructure → domain`，domain 不依赖任何兄弟层。
+| 目录 / 文件 | 职责 | 内部关键模块 |
+|---|---|---|
+| `src/index.ts` | 插件主入口 | 导出 `name`、`Config`、`apply`、数据库与服务入口 |
+| `src/数据库.ts` | 数据表集中注册 | 汇总各域 `加载xxx相关表` |
+| `src/装配.ts` | 服务、调度与指令集中挂载 | 汇总各域指令列表与服务列表 |
+| `src/配置/` | Koishi 配置 Schema 与默认值 | `schema.ts`、`默认值.ts`、`运行时配置.ts` |
+| `src/共享/` | 跨业务域基础设施与共享内核 | `i18n/`、`会话守卫/`、`违禁词/`、`格式化/`、`随机数/`、`runtime-resolver.ts` |
+| `src/玩家/` | 玩家资料、工人、资源、科技、地堡与生产 | `生产/`（民用生产、军事生产及物品库）、`查询与守卫.ts`、各类指令 |
+| `src/联军/` | 联军创建解散、权限政体、资本统计与分配 | `查询与守卫.ts`、`权限与政体.ts`、`资本统计.ts`、各类指令 |
+| `src/地区/` | 地区坐标地理、驻扎、资源、权限、设施与建筑 | `建筑/`（建筑配置、常规建筑与特殊设施）、`地理与坐标.ts`、`权限服务.ts` |
+| `src/军事/` | 军队管理、行军、装备补给、军衔、战报与战斗结算 | `工作流/`、`战斗结算/`（判定与伤害、入场与撤退、单场结算、结束与战报） |
+| `src/世界/` | 地图生成、全服统计、调度任务与版本日志 | `地图/`（地图生成、绘制与查看指令）、`调度与统计.ts`、`版本日志指令.ts` |
+| `src/信号塔/` | 新闻播报、地区与联军信号通知、后台推送 | `类型与表.ts`、`信号服务.ts`、`信号塔指令.ts` |
+| `src/改名/` | 玩家/地区/联军改名申请与审核工单 | `类型与表.ts`、`工单服务.ts`、`改名指令.ts` |
+| `src/管理/` | 管理员常规指令、稽查与预设地区工具 | `预设地区/`（生成逻辑与指令）、`常规管理指令.ts`、`稽查指令.ts` |
+
+## 三、业务域内部组织方式
+
+单个业务域目录深度控制在 1 到 2 层：
+
+1. **常规域**（如 `信号塔/`、`改名/`）：平铺 `类型与表.ts`、`服务.ts`、`指令.ts` 和 `index.ts`。
+2. **中大型域**（如 `玩家/`、`地区/`、`联军/`、`军事/`、`世界/`）：核心文件（`类型.ts`、`数据表.ts`、`查询与守卫.ts`、业务指令文件）直接放在域根目录下；仅将复杂度高、天然成组的子系统（如 `军事/战斗结算/`、`军事/工作流/`、`玩家/生产/`、`地区/建筑/`、`世界/地图/`、`管理/预设地区/`）保留为一层子目录。
+3. **公共出口**：每个业务域根目录提供 `index.ts` 统一导出外部消费的 API、服务列表与指令列表，跨业务域引用优先从域根 `index.ts` 导入（如 `import { ... } from "#/军事"`）。
 
 ## 四、请求流转示例
 
-以「分配装备」指令为例：
+以「发枪」指令为例：
 
 ```
-用户消息 "分配装备 1 步兵装备 100"
-  → interfaces/commands/military/补给指令.ts   解析参数、try-catch
-      → #ctx/coalition 玩家联军检查()           守卫（根 barrel 导入）
-      → #ctx/military 军队解析() / 分配装备工作流()   领域工作流
-          → military/domain/workflow/*           纯业务规则
-          → military/infrastructure/军队表.ts    数据落库
-  → 返回文案给用户
+用户消息 "发枪 1 100"
+  → src/军事/补给与行动指令.ts        解析参数、try-catch 与 i18n 文案回复
+      → #/联军 玩家联军检查()          校验玩家所属联军状态
+      → #/军事 分配装备工作流()        执行装备分配业务逻辑
+          → src/军事/工作流/补给与行动.ts
+          → src/军事/数据表.ts         写入 Koishi database
+  → 通过 指令错误转文本 / 带横幅回复 输出结果
 ```
 
-指令层薄、领域层厚：interfaces 只做"解析 + 调用 + 组装文案"，规则全部下沉到 contexts。
+## 五、路径别名与模块解析
 
-## 五、路径别名（双轨机制）
-
-tsconfig `paths`（类型检查）+ package.json `imports`（esbuild 打包）两处同时生效：
+`tsconfig.json` 仅保留唯一路径别名：
 
 | 别名 | 指向 | 用法 |
 |---|---|---|
-| `#/xxx` | `src/xxx` | config / infrastructure / composition / interfaces |
-| `#ctx/xxx` | `src/contexts/xxx` | 跨上下文只用根（`#ctx/military`）；上下文内部可深路径 |
-| `#shared/xxx` | `src/shared/xxx` | 共享内核 |
+| `#/*` | `src/*.ts`、`src/*/index.ts` | 跨文件与跨业务域引用（不带 `.js` 扩展名） |
 
-`#utils/*`、`#logic/*` 已配置但当前未使用，勿新增引用。
+相对路径导入遵守 NodeNext 规范，必须显式携带 `.js` 扩展名（如 `import { ... } from "./类型.js"`）。构建产物由 `tsdown` 打包至 `lib/`；运行时路径解析（`src/共享/runtime-resolver.ts`）同步支持 `#/` 与 `#/共享` 映射。
 
-## 六、命名约定全文
+## 六、命名约定
 
-### 目录
+- **目录**：业务域及内部子目录统一使用中文命名（如 `玩家/`、`军事/战斗结算/`）。
+- **文件**：
+  - 业务与指令文件使用中文命名（如 `注册与签到指令.ts`、`军队与权限.ts`、`查询与守卫.ts`）。
+  - 数据表文件统一为 `数据表.ts` 或 `类型与表.ts`（或保留约定名称 `index.ts`、`runtime-resolver.ts`）。
+- **导出标识符**：
+  - 指令注册列表导出 `<分组>指令`（如 `玩家指令列表`、`地区指令列表`）。
+  - 领域函数、类型与常量统一使用简体中文命名。
 
-| 目录类别 | 语言 | 示例 |
-|---|---|---|
-| src 顶层结构目录 | 英文 kebab-case | composition / config / contexts / infrastructure / interfaces / shared |
-| 上下文内分层目录 | 英文 | domain / application / infrastructure |
-| 上下文内子域目录 | 英文 kebab-case | battle / workflow / construction / geography / mapgen / scheduler / stats / power-dynamics / gdp-stats / district / news / backend |
-| 基础设施模块目录 | 英文 kebab-case | random / sqids / changelog / plugin-loader / game-record / game-assets |
-| interfaces 指令分组目录 | 中文，不带「相关」后缀 | 查询 / 权限 / 分配 / 生命周期 / 改名 / 跨端 / 建筑 / 战略 / 稽查 / 预设 |
-
-### 文件
-
-| 文件类别 | 命名 | 示例 |
-|---|---|---|
-| 业务逻辑/指令/用例文件 | 中文（动词短语或名词） | 工单服务.ts、制取.ts、组建军队.ts |
-| 技术文件 | 英文小写 | index.ts / types.ts / core.ts / utils.ts / config.ts |
-| 数据表文件 | 中文带「表」后缀 | 玩家配置表.ts、军队表.ts |
-
-### 标识符
-
-- 指令数组导出：`<分组名>指令`（查询指令、跨端指令），禁止「xx相关」「xx相关指令」
-- 装配数组：`<域>插件列表` / `<域>服务列表`
-- 领域函数：中文动词短语（目标解析、驻扎检查、军队解析）
-- 代码内标识符一律中文，与项目既有风格保持一致
-
-## 七、构建与验证
+## 七、构建、检查与资产路径
 
 ```bash
-npx tsc --noEmit        # 类型检查（NodeNext：相对导入带 .js）
-npx biome check src     # 风格检查
-npx fallow dead-code    # 边界 + 死代码（必须 0 issues）
-npx fallow dupes        # 重复率（当前 ~4.1%）
+bun run check          # Biome 格式与 Lint + TS7 类型检查 + 文案守卫
+bun run build          # tsdown 构建产物至 lib/
+bun run 生成文案        # 修改 zh-CN 字典后同步类型与 en-US 字典
 ```
 
-生产构建由父 workspace 的 yakumo/esbuild 完成，产物进 `lib/`。运行时 JSON 资产位于根目录 `assets/`，通过 `new URL(..., import.meta.url)` 相对定位——**移动源文件目录层级时必须同步调整相对层数**。
+运行时静态 JSON 资产位于插件根目录 `assets/`，源文件中通过 `new URL("../../assets/xxx.json", import.meta.url)` 或对应相对路径加载；调整源文件所在目录层级时，必须同步核对并修正 `assets/` 相对路径层数。

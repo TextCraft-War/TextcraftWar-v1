@@ -13,9 +13,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const 仓库根 = join(dirname(fileURLToPath(import.meta.url)), "..");
-const 中文目录 = join(仓库根, "src", "shared", "i18n", "字典", "zh-CN");
-const 英文目录 = join(仓库根, "src", "shared", "i18n", "字典", "en-US");
-const 键类型路径 = join(仓库根, "src", "shared", "i18n", "文案键.ts");
+const 中文目录 = join(仓库根, "src", "共享", "i18n", "字典", "zh-CN");
+const 英文目录 = join(仓库根, "src", "共享", "i18n", "字典", "en-US");
+const 键类型路径 = join(仓库根, "src", "共享", "i18n", "文案键.ts");
 
 /** 顶层键规范顺序：决定合并顺序与 文案键.ts / en-US 的产出顺序（保持历史稳定） */
 const 片段顺序 = ["root", "common", "player", "coalition", "region", "military", "admin"];
