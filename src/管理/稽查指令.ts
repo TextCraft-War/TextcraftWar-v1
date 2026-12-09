@@ -1,6 +1,5 @@
 import { type Context, Logger, type Session } from "koishi";
 import { 格式化, 目标联军解析, 目标解析 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import { 地区职务改名 } from "#/地区";
 import { 审核通过改名工单, 审核驳回改名工单, type 改名审核结果, 解析引用工单编号 } from "#/改名";
 
@@ -54,11 +53,9 @@ export function 查看联军名称(ctx: Context) {
         try {
             const { 联军资料 } = await 目标联军解析(ctx, session, 目标);
 
-            return 取文案(session, "textwar.admin.audit.coalition-name.reply", {
-                name: 联军资料.联军名称,
-            });
+            return `联军名称: ${联军资料.联军名称}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -70,19 +67,14 @@ export function 他的全部资料(ctx: Context) {
         try {
             const { 目标用户名, 目标用户资料 } = await 目标解析(ctx, session, 目标);
 
-            return 取文案(session, "textwar.admin.audit.profile.reply", {
-                user: 目标用户名,
-                supplies: 格式化(目标用户资料.生活资料),
-                tech: 目标用户资料.科技等级,
-                productionTech: 目标用户资料.生产技术,
-                workers: 格式化(目标用户资料.工人),
-                undergroundWorkers: 格式化(目标用户资料.地下工人),
-                vacationWorkers: 格式化(目标用户资料.休假工人),
-                oil: 格式化(目标用户资料.石油),
-                steel: 格式化(目标用户资料.钢铁),
-            });
+            return `${目标用户名} 的全部资料:
+■ 生活资料：${格式化(目标用户资料.生活资料)}
+■ 科技/生产技术：${目标用户资料.科技等级}/${目标用户资料.生产技术}
+■ 工人/地下/休假：${格式化(目标用户资料.工人)}/${格式化(目标用户资料.地下工人)}/${格式化(目标用户资料.休假工人)}
+■ 石油：${格式化(目标用户资料.石油)}
+■ 钢铁：${格式化(目标用户资料.钢铁)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -94,14 +86,14 @@ export function 名称审核(ctx: Context) {
         try {
             const 目标工单编号 = 解析工单编号(session, 工单编号);
             if (!目标工单编号) {
-                return 取文案(session, "textwar.admin.audit.name.approve-missing-id");
+                return "请提供工单编号，或引用改名工单消息后发送【审核通过】";
             }
 
             const 审核结果 = await 审核通过改名工单(ctx, 目标工单编号);
             await 联动地区职务改名(ctx, 审核结果);
             return 审核结果.消息;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
     ctx.command("审核驳回 [工单编号:text] [原因:text]", {
@@ -110,12 +102,12 @@ export function 名称审核(ctx: Context) {
         try {
             const 目标工单编号 = 解析工单编号(session, 工单编号);
             if (!目标工单编号) {
-                return 取文案(session, "textwar.admin.audit.name.reject-missing-id");
+                return "请提供工单编号，或引用改名工单消息后发送【审核驳回】";
             }
 
             return await 审核驳回改名工单(ctx, 目标工单编号, 原因);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }

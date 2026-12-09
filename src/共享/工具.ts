@@ -2,7 +2,6 @@ import type { Context, Session } from "koishi";
 import Sqids from "sqids";
 import type { 装备名 } from "#/军事";
 import { 获取运行时配置 } from "#/配置";
-import { 抛文案错误 } from "./i18n/文案错误.js";
 import type { Service, 支持平台 } from "./类型.js";
 
 /** 数字格式化：全项目统一使用 zh-CN 千分位显示 */
@@ -180,11 +179,11 @@ export function 用户检查(session: Session | undefined): asserts session is S
     会话检查(session);
 
     if (!是否支持平台(session.platform)) {
-        抛文案错误("textwar.shared.session.platform-unsupported");
+        throw new Error("无法获取平台信息/或平台不受支持");
     }
 
     if (!session.userId) {
-        抛文案错误("textwar.shared.session.user-missing");
+        throw new Error("无法获取用户信息");
     }
 }
 
@@ -214,3 +213,10 @@ export const 联军键 = (联军编号: string): string => `coalition:${联军�
 export const 军队键 = (军队编号: number): string => `army:${军队编号}`;
 export const 地区键 = (地区编号: string): string => `region:${地区编号}`;
 export const 全球数据键 = (): string => "global:global";
+
+export const 文游横幅 = "====[征战文游]====";
+
+/** 标准回复格式：横幅 + 正文 */
+export function 带横幅回复(正文: string): string {
+    return `${文游横幅}\n${正文}`;
+}

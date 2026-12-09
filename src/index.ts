@@ -1,7 +1,6 @@
-import "./共享/runtime-resolver.js";
+import "./共享/运行时处理器.js";
 import type { Context } from "koishi";
 import "koishi-plugin-cron-fix";
-import "koishi-plugin-am-i-alt";
 
 import { 批量加载插件 } from "#/共享";
 import { 确保空间索引就绪 } from "#/地区";

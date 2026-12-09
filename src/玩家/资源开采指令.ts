@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
-import { TRandom, 格式化 } from "#/共享";
-import { 取文案, 带横幅回复, 指令错误转文本 } from "#/共享/i18n";
+import { TRandom, 带横幅回复, 格式化 } from "#/共享";
 import { 玩家检查 } from "./查询与守卫.js";
 
 export function 土法炼钢(ctx: Context) {
@@ -9,37 +8,34 @@ export function 土法炼钢(ctx: Context) {
             const { id, username, 用户资料 } = await 玩家检查(ctx, session);
 
             if (!数量) {
-                return 取文案(session, "textwar.player.resource.crude-steel.usage");
+                return `=====[工业生产]====
+格式：土法炼钢 <数量>
+需求: 铁矿石
+说明：效率较低但无需科技`;
             }
 
             if (数量 <= 0 || !Number.isInteger(数量)) {
-                return 取文案(session, "textwar.player.resource.crude-steel.invalid-count");
+                return "请输入有效的数量";
             }
 
             if (100 < 数量) {
-                return 取文案(session, "textwar.player.resource.crude-steel.max-limit");
+                return "一次最多可以炼制100钢铁";
             }
 
             if (用户资料.铁矿石 < 数量) {
-                return 取文案(session, "textwar.player.resource.crude-steel.ore-short", {
-                    have: 格式化(用户资料.铁矿石),
-                });
+                return `铁矿石不足，当前铁矿石${格式化(用户资料.铁矿石)}`;
             }
 
             if (用户资料.生产次数 <= 0) {
-                return 取文案(session, "textwar.player.resource.shared.no-attempts");
+                return "生产次数不足";
             }
 
             if (用户资料.工人 < 400) {
-                return 取文案(session, "textwar.player.resource.shared.workers-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-crude-steel"),
-                });
+                return `工人不足，无法${"土法炼钢"}，需要至少400工人`;
             }
 
             if (用户资料.生活资料 < 2000) {
-                return 取文案(session, "textwar.player.resource.shared.supplies-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-crude-steel"),
-                });
+                return `生活资料不足，无法${"土法炼钢"}，需要至少2000生活资料`;
             }
 
             const 原本的钢铁 = 用户资料.钢铁;
@@ -59,15 +55,12 @@ export function 土法炼钢(ctx: Context) {
                     生产次数: 用户资料.生产次数 - 1,
                 },
             );
-            return 带横幅回复(session, "textwar.player.resource.crude-steel.reply", {
-                user: username,
-                steelFrom: 格式化(原本的钢铁),
-                steelTo: 格式化(增加后的的钢铁),
-                oreFrom: 格式化(原本的铁矿石),
-                oreTo: 格式化(减少后的铁矿石),
-            });
+            return 带横幅回复(`${username} 同志：
+■ 钢铁：${格式化(原本的钢铁)} → ${格式化(增加后的的钢铁)}
+■ 铁矿：${格式化(原本的铁矿石)} → ${格式化(减少后的铁矿石)}
+■ 发出工资：2000`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -80,19 +73,15 @@ export function 开采石油(ctx: Context) {
                 const { id, username, 用户资料 } = await 玩家检查(ctx, session);
 
                 if (用户资料.生产次数 <= 0) {
-                    return 取文案(session, "textwar.player.resource.shared.no-attempts");
+                    return "生产次数不足";
                 }
 
                 if (用户资料.工人 < 400) {
-                    return 取文案(session, "textwar.player.resource.shared.workers-short", {
-                        action: 取文案(session, "textwar.player.resource.shared.label-drill-oil"),
-                    });
+                    return `工人不足，无法${"开采石油"}，需要至少400工人`;
                 }
 
                 if (用户资料.生活资料 < 2000) {
-                    return 取文案(session, "textwar.player.resource.shared.supplies-short", {
-                        action: 取文案(session, "textwar.player.resource.shared.label-drill-oil"),
-                    });
+                    return `生活资料不足，无法${"开采石油"}，需要至少2000生活资料`;
                 }
 
                 const 增加的石油 = TRandom(6, 13, 40);
@@ -108,13 +97,11 @@ export function 开采石油(ctx: Context) {
                         生产次数: 用户资料.生产次数 - 1,
                     },
                 );
-                return 带横幅回复(session, "textwar.player.resource.drill-oil.reply", {
-                    user: username,
-                    from: 格式化(原本的石油),
-                    to: 格式化(增加后的石油),
-                });
+                return 带横幅回复(`${username} 同志：
+■ 石油：${格式化(原本的石油)} → ${格式化(增加后的石油)}
+■ 发出工资：2000`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -125,19 +112,15 @@ export function 开采铁矿石(ctx: Context) {
             const { id, username, 用户资料 } = await 玩家检查(ctx, session);
 
             if (用户资料.生产次数 <= 0) {
-                return 取文案(session, "textwar.player.resource.shared.no-attempts");
+                return "生产次数不足";
             }
 
             if (用户资料.工人 < 400) {
-                return 取文案(session, "textwar.player.resource.shared.workers-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-mine-iron"),
-                });
+                return `工人不足，无法${"开采铁矿石"}，需要至少400工人`;
             }
 
             if (用户资料.生活资料 < 2000) {
-                return 取文案(session, "textwar.player.resource.shared.supplies-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-mine-iron"),
-                });
+                return `生活资料不足，无法${"开采铁矿石"}，需要至少2000生活资料`;
             }
 
             const 增加的铁矿石 = TRandom(6, 10, 30);
@@ -153,13 +136,11 @@ export function 开采铁矿石(ctx: Context) {
                     生产次数: 用户资料.生产次数 - 1,
                 },
             );
-            return 带横幅回复(session, "textwar.player.resource.mine-iron.reply", {
-                user: username,
-                from: 格式化(原本的铁矿石),
-                to: 格式化(增加后的铁矿石),
-            });
+            return 带横幅回复(`${username} 同志：
+■ 铁矿石：${格式化(原本的铁矿石)} → ${格式化(增加后的铁矿石)}
+■ 发出工资：2000`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -170,19 +151,15 @@ export function 开采铝土矿(ctx: Context) {
             const { id, username, 用户资料 } = await 玩家检查(ctx, session);
 
             if (用户资料.生产次数 <= 0) {
-                return 取文案(session, "textwar.player.resource.shared.no-attempts");
+                return "生产次数不足";
             }
 
             if (用户资料.工人 < 400) {
-                return 取文案(session, "textwar.player.resource.shared.workers-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-mine-bauxite"),
-                });
+                return `工人不足，无法${"开采铝土矿"}，需要至少400工人`;
             }
 
             if (用户资料.生活资料 < 2000) {
-                return 取文案(session, "textwar.player.resource.shared.supplies-short", {
-                    action: 取文案(session, "textwar.player.resource.shared.label-mine-bauxite"),
-                });
+                return `生活资料不足，无法${"开采铝土矿"}，需要至少2000生活资料`;
             }
 
             const 增加的铝土矿 = TRandom(10, 30, 50);
@@ -198,13 +175,11 @@ export function 开采铝土矿(ctx: Context) {
                     生产次数: 用户资料.生产次数 - 1,
                 },
             );
-            return 带横幅回复(session, "textwar.player.resource.mine-bauxite.reply", {
-                user: username,
-                from: 格式化(原本的铝土矿),
-                to: 格式化(增加后的铝土矿),
-            });
+            return 带横幅回复(`${username} 同志：
+■ 铝土矿：${格式化(原本的铝土矿)} → ${格式化(增加后的铝土矿)}
+■ 发出工资：2000`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }

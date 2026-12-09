@@ -1,6 +1,5 @@
 import type { Context, Session } from "koishi";
 import { 会话检查, 格式化, 生成随机图片片段 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import { 更新玩家资料, 玩家检查 } from "../查询与守卫.js";
 import type { Player, PlayerWarData } from "../类型.js";
 import { type 物品属性, 物品属性名, 物品库 } from "./军事生产物品库.js";
@@ -18,22 +17,23 @@ export interface 生产消耗 {
 
 /** 校验生产请求参数与玩家生产状态，不合法时返回提示文本 */
 export function 校验生产请求(
-    session: Session,
+    _session: Session,
     物品: string | undefined,
     数量: number | undefined,
     用户资料: Player,
 ): string | undefined {
     if (!物品) {
-        return 取文案(session, "textwar.player.produce.military.usage", {
-            items: Object.keys(物品库).join("、"),
-        });
+        return `====[军事生产]====
+□ 格式：
+'军事生产 物品 数量'
+□ 可生产物品：
+${Object.keys(物品库).join("、")}`;
     }
-    if (!数量) return 取文案(session, "textwar.player.produce.military.count-missing");
+    if (!数量) return "请指定要生产的数量";
     if (数量 <= 0 || !Number.isInteger(数量)) {
-        return 取文案(session, "textwar.player.produce.military.count-invalid");
+        return "请输入有效的数量";
     }
-    if (用户资料.生产次数 <= 0)
-        return 取文案(session, "textwar.player.produce.military.no-attempts");
+    if (用户资料.生产次数 <= 0) return "生产次数不足";
     return undefined;
 }
 
@@ -64,60 +64,36 @@ export function 计算生产消耗(
 
 /** 校验生产力与资源是否充足，不足时返回提示文本 */
 export function 校验生产资源(
-    session: Session,
+    _session: Session,
     用户资料: Player,
     消耗: 生产消耗,
 ): string | undefined {
     const 现有生产力 = 用户资料.工人 * 用户资料.生产技术;
     if (现有生产力 < 消耗.所需生产力) {
-        return 取文案(session, "textwar.player.produce.military.productivity-short", {
-            need: 格式化(消耗.所需生产力),
-            have: 格式化(现有生产力),
-        });
+        return `生产力不足！需要 ${格式化(消耗.所需生产力)}, 现有 ${格式化(现有生产力)}`;
     }
     if (消耗.工资 > 0 && 用户资料.生活资料 < 消耗.工资) {
-        return 取文案(session, "textwar.player.produce.military.supplies-short", {
-            need: 格式化(消耗.工资),
-            have: 格式化(用户资料.生活资料),
-        });
+        return `生活资料不足！需要 ${格式化(消耗.工资)}, 现有 ${格式化(用户资料.生活资料)}`;
     }
     if (消耗.所需钢铁 > 0 && 用户资料.钢铁 < 消耗.所需钢铁) {
-        return 取文案(session, "textwar.player.produce.military.steel-short", {
-            need: 格式化(消耗.所需钢铁),
-            have: 格式化(用户资料.钢铁),
-        });
+        return `钢铁不足！需要 ${格式化(消耗.所需钢铁)}, 现有 ${格式化(用户资料.钢铁)}`;
     }
     if (消耗.所需金属铝 > 0 && 用户资料.金属铝 < 消耗.所需金属铝) {
-        return 取文案(session, "textwar.player.produce.military.aluminium-short", {
-            need: 格式化(消耗.所需金属铝),
-            have: 格式化(用户资料.金属铝),
-        });
+        return `金属铝不足！需要 ${格式化(消耗.所需金属铝)}, 现有 ${格式化(用户资料.金属铝)}`;
     }
     return undefined;
 }
 
 /** 组装消耗明细文本 */
-export function 构建消耗明细(session: Session, 消耗: 生产消耗): string[] {
+export function 构建消耗明细(_session: Session, 消耗: 生产消耗): string[] {
     const 消耗明细: string[] = [];
     if (消耗.所需钢铁 > 0) {
-        消耗明细.push(
-            取文案(session, "textwar.player.produce.military.detail-steel", {
-                amount: 格式化(消耗.所需钢铁),
-            }),
-        );
+        消耗明细.push(`■ 钢铁：-${格式化(消耗.所需钢铁)}`);
     }
     if (消耗.所需金属铝 > 0) {
-        消耗明细.push(
-            取文案(session, "textwar.player.produce.military.detail-aluminium", {
-                amount: 格式化(消耗.所需金属铝),
-            }),
-        );
+        消耗明细.push(`■ 金属铝：-${格式化(消耗.所需金属铝)}`);
     }
-    消耗明细.push(
-        取文案(session, "textwar.player.produce.military.detail-supplies", {
-            amount: 格式化(消耗.工资),
-        }),
-    );
+    消耗明细.push(`■ 生活资料：-${格式化(消耗.工资)}`);
     return 消耗明细;
 }
 
@@ -146,18 +122,16 @@ export function 构建更新数据(
 
 /** 组装生产成功的结果文本 */
 export function 组装生产结果文本(
-    session: Session,
+    _session: Session,
     username: string,
     数量: number,
     物品名: string,
     消耗明细: string[],
 ): string {
-    return 取文案(session, "textwar.player.produce.military.result", {
-        user: username,
-        count: 数量,
-        item: 物品名,
-        details: 消耗明细.join("\n"),
-    });
+    return `====[军事生产]====
+${username} 同志：
+成功生产 ${数量} 个 ${物品名}
+${消耗明细.join("\n")}`;
 }
 
 export function 军事生产(ctx: Context) {
@@ -173,23 +147,17 @@ export function 军事生产(ctx: Context) {
 
                 const 物品类型 = 物品库[物品];
                 if (!物品类型) {
-                    return 取文案(session, "textwar.player.produce.military.item-not-found", {
-                        item: 物品,
-                        items: Object.keys(物品库).join("、"),
-                    });
+                    return `物品 "${物品}" 不存在。可用物品：${Object.keys(物品库).join("、")}`;
                 }
 
                 // 验证科技
                 if (用户资料.科技等级 < 物品类型.科技需求) {
-                    return 取文案(session, "textwar.player.produce.military.tech-insufficient", {
-                        need: 物品类型.科技需求,
-                        have: 用户资料.科技等级,
-                    });
+                    return `科技等级不足！需要 ${物品类型.科技需求}, 现有 ${用户资料.科技等级}`;
                 }
 
                 // 步兵装备每次最少生产100，且数量需为100的整数倍
                 if (物品 === "步兵装备" && (数量 < 100 || 数量 % 100 !== 0)) {
-                    return 取文案(session, "textwar.player.produce.military.infantry-batch");
+                    return "步兵装备每次最少生产100，且数量需为100的整数倍";
                 }
 
                 const 消耗 = 计算生产消耗(物品, 数量, 物品类型, 用户资料);
@@ -198,7 +166,7 @@ export function 军事生产(ctx: Context) {
 
                 // 获取物品对应的属性名
                 const 属性名 = 物品属性名[物品];
-                if (!属性名) return 取文案(session, "textwar.player.produce.military.attr-missing");
+                if (!属性名) return "物品属性映射错误";
 
                 // 保存到数据库
                 await 更新玩家资料(ctx, id, 构建更新数据(用户资料, 消耗, 属性名, 数量));
@@ -214,7 +182,7 @@ export function 军事生产(ctx: Context) {
 
                 return 图片片段 ? `${文本消息}\n${图片片段}` : 文本消息;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

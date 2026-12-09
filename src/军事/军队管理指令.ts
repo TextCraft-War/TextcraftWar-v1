@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
 import { 会话检查, 目标解析 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import { 玩家联军检查, 获取联军操作权限 } from "#/联军";
 import { 授衔工作流, 褫夺军衔工作流 } from "./军衔系统.js";
 import { 军队解析, 获取玩家军队列表, 获取联军军衔记录 } from "./军队与权限.js";
@@ -28,19 +27,19 @@ export function 组建军队(ctx: Context) {
                     审核工单编号,
                 } = await 组建军队工作流(ctx, 结果.联军资料, 结果, 名称);
 
-                return 取文案(session, "textwar.military.build-army.found.reply", {
-                    user: 结果.username,
-                    id: 军队编号,
-                    number: 番号,
-                    name: 默认名称,
-                    pending: 审核工单编号
-                        ? 取文案(session, "textwar.military.build-army.found.custom-pending", {
-                              ticket: 审核工单编号,
-                          })
-                        : 取文案(session, "textwar.military.build-army.found.custom-hint"),
-                });
+                return `====[组建军队]====
+${结果.username} 同志，军队组建成功！
+■ 军队编号：#${军队编号}
+■ 番号：第${番号}军
+■ 名称：${默认名称}
+${
+    审核工单编号
+        ? `■ 自定义名称已提交审核（工单 #${审核工单编号}），审核通过后生效`
+        : "■ 可使用【军队命名 军队编号 名称】自定义名称"
+}
+■ 下一步：扩军 <编号> <人力>、发枪 <编号> <数量>、分配装备 <编号> <装备> <数量>`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -52,29 +51,22 @@ export function 解散军队(ctx: Context) {
             const 结果 = await 玩家联军检查(ctx, session);
             const 军队 = await 军队解析(ctx, 编号);
             if (军队.所属联军编号 !== 结果.联军编号) {
-                return 取文案(session, "textwar.military.build-army.disband.not-own-army");
+                return "只能解散本联军的军队";
             }
 
             if (军队.指挥官UID !== 结果.uid) {
                 const 所需等级 = await 获取联军操作权限(ctx, 结果.联军编号, "分配军队");
                 if (结果.权限等级 < 所需等级) {
-                    return 取文案(
-                        session,
-                        "textwar.military.build-army.disband.permission-denied",
-                        {
-                            level: 所需等级,
-                        },
-                    );
+                    return `权限不足：只有指挥官本人或联军 ${所需等级} 级及以上权限才能解散军队`;
                 }
             }
 
             await 解散军队工作流(ctx, 军队, 结果);
-            return 取文案(session, "textwar.military.build-army.disband.reply", {
-                id: 军队.id,
-                name: 军队.名称,
-            });
+            return `====[解散军队]====
+军队 #${军队.id}（${军队.名称}）已解散
+■ 装备已返还库存，士兵已转为工人`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -88,7 +80,7 @@ export function 军队命名(ctx: Context) {
                 const 结果 = await 玩家联军检查(ctx, session);
                 const 军队 = await 军队解析(ctx, 编号);
                 if (军队.所属联军编号 !== 结果.联军编号) {
-                    return 取文案(session, "textwar.military.name-army.not-own-army");
+                    return "只能命名本联军的军队";
                 }
 
                 const { 工单编号, 完整名称 } = await 军队命名工作流(
@@ -99,14 +91,13 @@ export function 军队命名(ctx: Context) {
                     名称,
                 );
 
-                return 取文案(session, "textwar.military.name-army.reply", {
-                    ticket: 工单编号,
-                    id: 军队.id,
-                    number: 军队.番号,
-                    name: 完整名称,
-                });
+                return `====[军队命名]====
+命名申请已提交审核（工单 #${工单编号}）
+■ 军队：#${军队.id}（第${军队.番号}军）
+■ 新名称：${完整名称}
+■ 审核通过后生效`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -124,9 +115,7 @@ export function 授衔(ctx: Context) {
 
                 const 目标军衔 = 解析军衔名称(军衔名 ?? "");
                 if (!目标军衔) {
-                    return 取文案(session, "textwar.military.rank.award.invalid-rank", {
-                        list: Object.values(军衔名称映射).join(" / "),
-                    });
+                    return `无效军衔，可选：${Object.values(军衔名称映射).join(" / ")}`;
                 }
 
                 const { 途径 } = await 授衔工作流(
@@ -138,17 +127,12 @@ export function 授衔(ctx: Context) {
                     目标军衔,
                 );
 
-                return 取文案(session, "textwar.military.rank.award.reply", {
-                    target: 目标玩家.目标用户名,
-                    rank: 军衔名称映射[目标军衔],
-                    via:
-                        途径 === "政治授予"
-                            ? 取文案(session, "textwar.military.rank.award.via-political")
-                            : 取文案(session, "textwar.military.rank.award.via-military"),
-                    user: 结果.username,
-                });
+                return `====[授衔]====
+${目标玩家.目标用户名} 被授予【${军衔名称映射[目标军衔]}】军衔
+■ 途径：${途径 === "政治授予" ? "政治任命" : "军事任免"}
+■ 授予者：${结果.username}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -170,17 +154,15 @@ export function 褫夺军衔(ctx: Context) {
                     目标玩家.目标用户名,
                 );
 
-                return 取文案(session, "textwar.military.rank.revoke.reply", {
-                    target: 目标玩家.目标用户名,
-                    detail:
-                        无主军队数 > 0
-                            ? 取文案(session, "textwar.military.rank.revoke.has-armies", {
-                                  count: 无主军队数,
-                              })
-                            : 取文案(session, "textwar.military.rank.revoke.no-armies"),
-                });
+                return `====[褫夺军衔]====
+${目标玩家.目标用户名} 的军衔已被褫夺
+${
+    无主军队数 > 0
+        ? `■ 其指挥的 ${无主军队数} 支军队已转为无主状态，可通过【任命指挥官】重新指派`
+        : "■ 其名下没有军队"
+}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -193,35 +175,27 @@ export function 我的军衔(ctx: Context) {
             const 记录 = await 获取联军军衔记录(ctx, 结果.联军编号, 结果.uid);
 
             if (!记录) {
-                return 取文案(session, "textwar.military.rank.mine.none-reply", {
-                    user: 结果.username,
-                });
+                return `====[我的军衔]====
+${结果.username} 同志，你目前没有军衔
+■ 无军衔无法组建军队，请等待联军授衔`;
             }
 
             const 权益 = 军衔权益表[记录.军衔];
             const 已有军队 = await 获取玩家军队列表(ctx, 结果.联军编号, 结果.uid);
-            const 格式化上限 = (n: number) =>
-                n === Infinity
-                    ? 取文案(session, "textwar.military.rank.mine.unlimited")
-                    : n.toLocaleString("zh-CN");
+            const 格式化上限 = (n: number) => (n === Infinity ? "不限" : n.toLocaleString("zh-CN"));
 
             return [
-                取文案(session, "textwar.military.rank.mine.reply", {
-                    user: 结果.username,
-                    rank: 军衔名称映射[记录.军衔],
-                    source: 记录.来源,
-                    armies: 已有军队.length,
-                    limit: 格式化上限(权益.可建军数量),
-                    cap: 格式化上限(权益.单军兵力上限),
-                }),
-                记录.军衔 >= 军衔.少将
-                    ? 取文案(session, "textwar.military.rank.mine.privilege")
-                    : "",
+                `====[我的军衔]====
+${结果.username} 同志：【${军衔名称映射[记录.军衔]}】
+■ 来源：${记录.来源}
+■ 可建军数量：${已有军队.length} / ${格式化上限(权益.可建军数量)}
+■ 单军兵力上限：${格式化上限(权益.单军兵力上限)}`,
+                记录.军衔 >= 军衔.少将 ? "■ 将官特权：可指挥本国任何军队、可任免尉官" : "",
             ]
                 .filter(Boolean)
                 .join("\n");
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -235,26 +209,21 @@ export function 任命指挥官(ctx: Context) {
 
                 const 所需等级 = await 获取联军操作权限(ctx, 结果.联军编号, "任命指挥官");
                 if (结果.权限等级 < 所需等级) {
-                    return 取文案(session, "textwar.military.rank.commander.permission-denied", {
-                        level: 所需等级,
-                    });
+                    return `权限不足：任命指挥官需要联军 ${所需等级} 级及以上权限`;
                 }
 
                 const 军队 = await 军队解析(ctx, 编号);
                 if (军队.所属联军编号 !== 结果.联军编号) {
-                    return 取文案(session, "textwar.military.rank.commander.not-own-army");
+                    return "只能任命本联军的军队";
                 }
 
                 const 目标玩家 = await 目标解析(ctx, session, 目标);
                 await 任命指挥官工作流(ctx, 军队, 目标玩家.目标用户资料.uid, 目标玩家.目标用户名);
 
-                return 取文案(session, "textwar.military.rank.commander.reply", {
-                    target: 目标玩家.目标用户名,
-                    id: 军队.id,
-                    name: 军队.名称,
-                });
+                return `====[任命指挥官]====
+${目标玩家.目标用户名} 已接任军队 #${军队.id}（${军队.名称}）指挥官`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         },
     );

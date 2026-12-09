@@ -1,7 +1,6 @@
 import dayjs from "dayjs";
 import type { Context } from "koishi";
-import { 会话检查 } from "#/共享";
-import { 取文案, 带横幅回复, 指令错误转文本 } from "#/共享/i18n";
+import { 会话检查, 带横幅回复 } from "#/共享";
 import { 更新玩家资料, 玩家检查 } from "#/玩家";
 import { 地区解析, 驻扎检查 } from "./查询与守卫.js";
 
@@ -19,11 +18,7 @@ export function 驻扎(ctx: Context) {
                 );
 
                 if (当前驻扎地区 === 地区编号) {
-                    return 取文案(session, "textwar.region.station.deploy.already", {
-                        user: username,
-                        region: 展示地区名称,
-                        regionId: 地区编号,
-                    });
+                    return `${username} 同志已驻扎在 ${展示地区名称}（${地区编号}）`;
                 }
 
                 await 更新玩家资料(ctx, id, {
@@ -31,20 +26,16 @@ export function 驻扎(ctx: Context) {
                     上次驻扎日期: dayjs().format("YYYY-MM-DD HH:mm"),
                 });
 
-                const 旧驻扎提示 = 当前驻扎地区
-                    ? `\n${取文案(session, "textwar.region.station.deploy.old-line", { old: 当前驻扎地区 })}`
-                    : "";
+                const 旧驻扎提示 = 当前驻扎地区 ? `\n${`■ 原驻扎地区：${当前驻扎地区}`}` : "";
 
                 return [
-                    取文案(session, "textwar.banner"),
-                    取文案(session, "textwar.region.station.deploy.reply", {
-                        user: username,
-                        region: 展示地区名称,
-                        regionId: 地区编号,
-                    }) + 旧驻扎提示,
+                    "====[征战文游]====",
+                    `${username} 同志！
+驻扎已更新成功
+■ 当前驻扎地区：${展示地区名称}（${地区编号}）${旧驻扎提示}`,
                 ].join("\n");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -60,26 +51,17 @@ export function 我的驻扎(ctx: Context) {
 
                 const 驻扎地区 = 用户资料.驻扎地区?.trim();
                 if (!驻扎地区) {
-                    return 取文案(session, "textwar.region.station.mine.not-deployed", {
-                        user: username,
-                    });
+                    return `${username} 同志当前未驻扎，请发送：驻扎 地区编号`;
                 }
 
                 const { 地区编号, 展示地区名称, 地区资料 } = await 地区解析(ctx, 驻扎地区, session);
 
-                return 带横幅回复(session, "textwar.region.station.mine.reply", {
-                    user: username,
-                    region: 展示地区名称,
-                    regionId: 地区编号,
-                    governor:
-                        地区资料.地区总督 ||
-                        取文案(session, "textwar.region.station.mine.no-governor"),
-                    country:
-                        地区资料.控制国家?.trim() ||
-                        取文案(session, "textwar.region.station.mine.no-country"),
-                });
+                return 带横幅回复(`${username} 同志！
+■ 驻扎地区：${展示地区名称}（${地区编号}）
+■ 地区总督：${地区资料.地区总督 || "暂无"}
+■ 控制国家：${地区资料.控制国家?.trim() || "无"}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

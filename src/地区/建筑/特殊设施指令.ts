@@ -2,7 +2,6 @@ import dayjs from "dayjs";
 import type { Context, Session } from "koishi";
 import { Logger } from "koishi";
 import { 会话检查 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import type { Player } from "#/玩家";
 import { 玩家检查 } from "#/玩家";
 import { 更新地区战略资料, 驻扎检查 } from "../查询与守卫.js";
@@ -23,23 +22,20 @@ import {
 const logger = new Logger("特殊设施建造");
 
 function 校验特殊设施资格(
-    session: Session,
+    _session: Session,
     用户资料: Player,
     建筑属性: 特殊建筑属性,
 ): string | null {
     if (用户资料.生产次数 <= 0) {
-        return 取文案(session, "textwar.region.special-facility.no-production-count");
+        return "生产次数不足";
     }
 
     if (用户资料.科技等级 < 建筑属性.科技需求) {
-        return 取文案(session, "textwar.region.special-facility.tech-insufficient", {
-            name: 建筑属性.显示名,
-            tech: 格式化(建筑属性.科技需求),
-        });
+        return `科技等级不足，修建${建筑属性.显示名}需要科技等级 ${格式化(建筑属性.科技需求)}`;
     }
 
     if (用户资料.工人 * 用户资料.生产技术 <= 0) {
-        return 取文案(session, "textwar.region.special-facility.zero-productivity");
+        return "当前生产力为零，无法修建";
     }
 
     return null;
@@ -105,30 +101,20 @@ function 构建特殊设施回报(参数: {
         资源消耗,
     } = 参数;
 
-    const 正文 = 取文案(session, "textwar.region.special-facility.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        name: 建筑属性.显示名,
-        index: 目标编号,
-        tech: 格式化(建筑属性.科技需求),
-        required: 格式化(建筑属性.生产力需求),
-        invested: 格式化(实际投入),
-        from: 格式化(现有设施.建造进度),
-        to: 格式化(是否完工 ? 建筑属性.生产力需求 : 更新后进度),
-        wage: 格式化(工资消耗),
-    });
+    const 正文 = `${username} 同志：
+■ 地区：${展示地区名称}（${地区编号}）
+■ 修建目标：${建筑属性.显示名}#${目标编号}
+■ 科技需求：${格式化(建筑属性.科技需求)}
+■ 总需求生产力：${格式化(建筑属性.生产力需求)}
+■ 本次投入生产力：${格式化(实际投入)}
+■ 建造进度：${格式化(现有设施.建造进度)} → ${格式化(是否完工 ? 建筑属性.生产力需求 : 更新后进度)} / ${格式化(建筑属性.生产力需求)}
+■ 工资消耗：${格式化(工资消耗)}`;
 
     return [
-        取文案(session, "textwar.banner"),
+        "====[征战文游]====",
         正文,
         ...组装消耗文本(session, 资源消耗),
-        取文案(
-            session,
-            是否完工
-                ? "textwar.region.special-facility.status-done"
-                : "textwar.region.special-facility.status-building",
-        ),
+        是否完工 ? "■ 状态：建造完成" : "■ 状态：建设中",
     ].join("\n");
 }
 
@@ -152,15 +138,12 @@ async function 执行特殊设施修建(
     const { 用户资料 } = await 玩家检查(ctx, session);
 
     if (当前驻扎地区 !== 地区编号) {
-        return 取文案(session, "textwar.region.special-facility.not-local", {
-            region: 当前驻扎地区 || 取文案(session, "textwar.region.build.no-region"),
-            name: 建筑属性.显示名,
-        });
+        return `你当前驻扎在 ${当前驻扎地区 || "未驻扎地区"}，仅驻扎在本地区的玩家可修建${建筑属性.显示名}`;
     }
 
     const 轮次 = 解析轮次(轮次输入);
     if (轮次 <= 0) {
-        return 取文案(session, "textwar.region.special-facility.invalid-rounds");
+        return "请输入有效轮次（正整数）";
     }
 
     const 资格错误 = 校验特殊设施资格(session, 用户资料, 建筑属性);
@@ -174,7 +157,7 @@ async function 执行特殊设施修建(
     const 最大可执行轮次 = 计算最大可执行轮次(用户资料, 建筑属性.资源需求, 轮次);
 
     if (最大可执行轮次 <= 0) {
-        return 取文案(session, "textwar.region.special-facility.insufficient-resources");
+        return "资源或生活资料不足，无法完成任意一轮修建";
     }
 
     const 原始设施映射 = (地区战略资料[类型] ?? {}) as Record<number, 设施建造对象>;
@@ -187,10 +170,7 @@ async function 执行特殊设施修建(
     const 现有设施 = 设施映射[目标编号] ?? 创建默认设施对象(类型);
 
     if (现有设施.建造进度 >= 建筑属性.生产力需求) {
-        return 取文案(session, "textwar.region.special-facility.built", {
-            name: 建筑属性.显示名,
-            index: 目标编号,
-        });
+        return `${建筑属性.显示名}#${目标编号} 已建成`;
     }
 
     const 剩余需求 = Math.max(0, 建筑属性.生产力需求 - 现有设施.建造进度);
@@ -199,10 +179,7 @@ async function 执行特殊设施修建(
     const 实际轮次 = Math.ceil(实际投入 / 单轮生产力);
 
     if (实际投入 <= 0 || 实际轮次 <= 0) {
-        return 取文案(session, "textwar.region.special-facility.no-more-investment", {
-            name: 建筑属性.显示名,
-            index: 目标编号,
-        });
+        return `${建筑属性.显示名}#${目标编号} 当前无需继续投入`;
     }
 
     const 更新后进度 = 现有设施.建造进度 + 实际投入;
@@ -258,7 +235,7 @@ export function 修建地区生物实验室(ctx: Context) {
                     轮次输入,
                 });
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -276,7 +253,7 @@ export function 修建地区离心机组(ctx: Context) {
                     轮次输入,
                 });
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -294,7 +271,7 @@ export function 修建地区核反应堆(ctx: Context) {
                     轮次输入,
                 });
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

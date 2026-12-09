@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
 import { Logger } from "koishi";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import { 特殊建筑库 } from "./建筑/建筑配置.js";
 import { 地区查询权限检查 } from "./权限服务.js";
 
@@ -32,51 +31,33 @@ export function 查看地区核反应堆(ctx: Context) {
                               const 最近日志 =
                                   (反应堆信息.日志 ?? [])
                                       .slice(0, 2)
-                                      .map((日志) =>
-                                          取文案(session, "textwar.region.reactor.log-entry", {
-                                              time: 日志.时间,
-                                              maker: 日志.制备者,
-                                              product: 日志.制备物,
-                                              count: 日志.数量,
-                                          }),
+                                      .map(
+                                          (日志) =>
+                                              `      · ${日志.时间}，${日志.制备者} 制备 ${日志.制备物} x${日志.数量}`,
                                       )
-                                      .join("\n") ||
-                                  取文案(session, "textwar.region.reactor.log-empty");
+                                      .join("\n") || "      · 暂无制备记录";
 
                               const 百分比 = ((反应堆信息.建造进度 / 建造需求) * 100).toFixed(1);
-                              return 取文案(session, "textwar.region.reactor.facility-entry", {
-                                  id: 编号,
-                                  status: 取文案(
-                                      session,
-                                      反应堆信息.是否制备中
-                                          ? "textwar.region.reactor.status-busy"
-                                          : "textwar.region.reactor.status-idle",
-                                  ),
-                                  progress: 百分比,
-                                  time:
-                                      反应堆信息.建造时间 ||
-                                      取文案(session, "textwar.region.reactor.time-missing"),
-                                  logs: 最近日志,
-                              });
+                              return `  - 反应堆#${编号}
+    · 状态：${反应堆信息.是否制备中 ? "制备中" : "空闲"}
+    · 建造进度：${百分比}%
+    · 建造时间：${反应堆信息.建造时间 || "未记录"}
+    · 最近制备：
+${最近日志}`;
                           })
                           .join("\n")
-                    : 取文案(session, "textwar.region.reactor.facility-empty");
+                    : "  - 暂无核反应堆";
 
-                return 取文案(session, "textwar.region.reactor.reply", {
-                    title: 取文案(session, "textwar.region.reactor.title"),
-                    name: 展示地区名称,
-                    regionId: 地区编号,
-                    commander:
-                        地区战略资料.地区司令 ||
-                        取文案(session, "textwar.region.station.mine.no-governor"),
-                    count: 取文案(session, "textwar.region.reactor.count", {
-                        count: 反应堆列表.length,
-                    }),
-                    facilities: 反应堆展示,
-                });
+                return `${"【地区核反应堆】"}
+${展示地区名称}
+■ 地区编号：${地区编号}
+■ 司令：${地区战略资料.地区司令 || "暂无"}
+${`■ 反应堆数量：${反应堆列表.length}`}
+□ 反应堆详情：
+${反应堆展示}`;
             } catch (error) {
                 logger.error(`[查询错误]:`, error);
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -107,51 +88,33 @@ export function 查看地区离心机组(ctx: Context) {
                               const 最近日志 =
                                   (离心机组信息.日志 ?? [])
                                       .slice(0, 2)
-                                      .map((日志) =>
-                                          取文案(session, "textwar.region.centrifuge.log-entry", {
-                                              time: 日志.时间,
-                                              maker: 日志.制备者,
-                                              product: 日志.制备物,
-                                              count: 日志.数量,
-                                          }),
+                                      .map(
+                                          (日志) =>
+                                              `      · ${日志.时间}，${日志.制备者} 制备 ${日志.制备物} x${日志.数量}`,
                                       )
-                                      .join("\n") ||
-                                  取文案(session, "textwar.region.centrifuge.log-empty");
+                                      .join("\n") || "      · 暂无制备记录";
 
                               const 百分比 = ((离心机组信息.建造进度 / 建造需求) * 100).toFixed(1);
 
-                              return 取文案(session, "textwar.region.centrifuge.facility-entry", {
-                                  id: 编号,
-                                  status: 取文案(
-                                      session,
-                                      离心机组信息.是否制备中
-                                          ? "textwar.region.centrifuge.status-busy"
-                                          : "textwar.region.centrifuge.status-idle",
-                                  ),
-                                  progress: 百分比,
-                                  time:
-                                      离心机组信息.建造时间 ||
-                                      取文案(session, "textwar.region.centrifuge.time-missing"),
-                                  logs: 最近日志,
-                              });
+                              return `  - 离心机组#${编号}
+    · 状态：${离心机组信息.是否制备中 ? "制备中" : "空闲"}
+    · 建造进度：${百分比}%
+    · 建造时间：${离心机组信息.建造时间 || "未记录"}
+    · 最近制备：
+${最近日志}`;
                           })
                           .join("\n")
-                    : 取文案(session, "textwar.region.centrifuge.facility-empty");
+                    : "  - 暂无高速离心级联";
 
-                return 取文案(session, "textwar.region.centrifuge.reply", {
-                    title: 取文案(session, "textwar.region.centrifuge.title"),
-                    name: 展示地区名称,
-                    regionId: 地区编号,
-                    commander:
-                        地区战略资料.地区司令 ||
-                        取文案(session, "textwar.region.station.mine.no-governor"),
-                    count: 取文案(session, "textwar.region.centrifuge.count", {
-                        count: 离心机组列表.length,
-                    }),
-                    facilities: 离心机组展示,
-                });
+                return `${"【地区高速离心级联】"}
+${展示地区名称}
+■ 地区编号：${地区编号}
+■ 司令：${地区战略资料.地区司令 || "暂无"}
+${`■ 离心机组数量：${离心机组列表.length}`}
+□ 离心机组详情：
+${离心机组展示}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -189,51 +152,33 @@ export function 查看地区生物实验室(ctx: Context) {
                               const 最近日志 =
                                   (实验室信息.日志 ?? [])
                                       .slice(0, 2)
-                                      .map((日志) =>
-                                          取文案(session, "textwar.region.bio-lab.log-entry", {
-                                              time: 日志.时间,
-                                              maker: 日志.制备者,
-                                              product: 日志.制备物,
-                                              count: 日志.数量,
-                                          }),
+                                      .map(
+                                          (日志) =>
+                                              `      · ${日志.时间}，${日志.制备者} 制备 ${日志.制备物} x${日志.数量}`,
                                       )
-                                      .join("\n") ||
-                                  取文案(session, "textwar.region.bio-lab.log-empty");
+                                      .join("\n") || "      · 暂无制备记录";
 
                               const 百分比 = ((实验室信息.建造进度 / 建造需求) * 100).toFixed(1);
-                              return 取文案(session, "textwar.region.bio-lab.facility-entry", {
-                                  id: 编号,
-                                  status: 取文案(
-                                      session,
-                                      实验室信息.是否制备中
-                                          ? "textwar.region.bio-lab.status-busy"
-                                          : "textwar.region.bio-lab.status-idle",
-                                  ),
-                                  progress: 百分比,
-                                  time:
-                                      实验室信息.建造时间 ||
-                                      取文案(session, "textwar.region.bio-lab.time-missing"),
-                                  logs: 最近日志,
-                              });
+                              return `  - 实验室#${编号}
+    · 状态：${实验室信息.是否制备中 ? "制备中" : "空闲"}
+    · 建造进度：${百分比}%
+    · 建造时间：${实验室信息.建造时间 || "未记录"}
+    · 最近制备：
+${最近日志}`;
                           })
                           .join("\n")
-                    : 取文案(session, "textwar.region.bio-lab.facility-empty");
+                    : "  - 暂无生物实验室";
 
-                return 取文案(session, "textwar.region.bio-lab.reply", {
-                    title: 取文案(session, "textwar.region.bio-lab.title"),
-                    name: 展示地区名称,
-                    regionId: 地区编号,
-                    commander:
-                        地区战略资料.地区司令 ||
-                        取文案(session, "textwar.region.station.mine.no-governor"),
-                    count: 取文案(session, "textwar.region.bio-lab.count", {
-                        count: 实验室列表.length,
-                    }),
-                    facilities: 实验室展示,
-                });
+                return `${"【地区生物实验室】"}
+${展示地区名称}
+■ 地区编号：${地区编号}
+■ 司令：${地区战略资料.地区司令 || "暂无"}
+${`■ 实验室数量：${实验室列表.length}`}
+□ 实验室详情：
+${实验室展示}`;
             } catch (error) {
                 logger.error(`[查询错误]:`, error);
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

@@ -1,8 +1,15 @@
 import dayjs from "dayjs";
 import type { Context, Session } from "koishi";
 import { 尝试发送联军信号塔通报 } from "#/信号塔";
-import { TRandom, 会话检查, 检查违禁词, type 玩家完整资料, 目标解析, 获取联军Sqids } from "#/共享";
-import { 取文案, 带横幅回复, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
+import {
+    TRandom,
+    会话检查,
+    带横幅回复,
+    检查违禁词,
+    type 玩家完整资料,
+    目标解析,
+    获取联军Sqids,
+} from "#/共享";
 import { 同步元首政体军衔 } from "#/军事";
 import { 分配坐标逻辑 } from "#/地区";
 import { 创建改名审核工单, 检查名称是否重复 } from "#/改名";
@@ -52,14 +59,17 @@ async function 校验小号身份(ctx: Context, session: unknown): Promise<void>
     ).amIAlt;
 
     if (amIAlt服务 && (await amIAlt服务.isAlt(session)) === true) {
-        抛文案错误("textwar.coalition.lifecycle.found.alt-detected");
+        throw new Error("疑似小号禁止组建联军");
     }
 }
 
 function 校验名称非空(联军名称: string | undefined, username: string): { 规范联军名称: string } {
     const 规范联军名称 = 联军名称?.trim();
     if (!规范联军名称) {
-        抛文案错误("textwar.coalition.lifecycle.found.missing-name", { user: username });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+请提供国家名称。
+如：组建国家 共和国`);
     }
 
     return { 规范联军名称 };
@@ -72,10 +82,9 @@ async function 校验玩家可组建联军(
     用户资料: 玩家完整资料,
 ): Promise<void> {
     if (用户资料.所在联军) {
-        抛文案错误("textwar.coalition.lifecycle.found.already-in", {
-            user: username,
-            coalition: 用户资料.所在联军,
-        });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+你已加入联军（${用户资料.所在联军}），无法重复组建。`);
     }
 
     const [已创建联军] = await ctx.database.get(
@@ -87,35 +96,36 @@ async function 校验玩家可组建联军(
     );
 
     if (已创建联军) {
-        抛文案错误("textwar.coalition.lifecycle.found.already-created", {
-            user: username,
-            name: 已创建联军.联军名称,
-            code: 已创建联军.联军编号,
-        });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+你已组建过联军（${已创建联军.联军名称} / ${已创建联军.联军编号}）。`);
     }
 }
 
 async function 校验名称合规(ctx: Context, 规范联军名称: string, username: string): Promise<void> {
     if (规范联军名称.length < 2 || 规范联军名称.length > 12) {
-        抛文案错误("textwar.coalition.lifecycle.found.invalid-length", { user: username });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+国名须在2到12字符间`);
     }
 
     const 合法字符 = /^[\u4e00-\u9fa5]+$/;
     if (!合法字符.test(规范联军名称)) {
-        抛文案错误("textwar.coalition.lifecycle.found.non-chinese", { user: username });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+国家名称只能包含中文。`);
     }
 
     const 命中违禁词 = 检查违禁词(规范联军名称);
     if (命中违禁词) {
-        抛文案错误("textwar.coalition.lifecycle.found.profane");
+        throw new Error("国家名称包含不允许的词语");
     }
 
     const 重名类型 = await 检查名称是否重复(ctx, 规范联军名称);
     if (重名类型) {
-        抛文案错误("textwar.coalition.lifecycle.found.duplicate", {
-            user: username,
-            type: 重名类型,
-        });
+        throw new Error(`=====[国家]=====
+${username} 同志！
+该国家名称已被${重名类型}使用，请更换名称。`);
     }
 }
 
@@ -286,7 +296,7 @@ export function 组建联军(ctx: Context) {
                 const 新联军编号 = `A${获取联军Sqids().encode([新联军id])}`;
                 const 地区分配 = await 分配建国地区(ctx, 新联军id, 新联军编号);
                 if (!地区分配) {
-                    return 取文案(session, "textwar.coalition.lifecycle.found.no-region");
+                    return "地区已全部分配完毕，暂时无法组建联军。";
                 }
                 新地区 = 地区分配.新地区;
 
@@ -316,20 +326,19 @@ export function 组建联军(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号: 新联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.found.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.found.beacon-content", {
-                        user: username,
-                    }),
+                    通报标题: "联军建国通报",
+                    通报内容: `${username} 成功组建新联军（待改名审核）`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.found.reply", {
-                    code: 新联军编号,
-                    order: 工单编号,
-                    region: 新地区,
-                });
+                return 带横幅回复(`联军组建成功！
+□ 联军名称: ***
+□ 联军编号: ${新联军编号}
+□ 审核工单: #${工单编号}（待审核）
+
+分配的地区: ${新地区}`);
             } catch (error) {
                 await 回滚联军组建(ctx, 新联军id, 新地区);
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -353,7 +362,7 @@ export function 邀请加入联军(ctx: Context) {
 
                 const 输入目标 = 目标?.trim();
                 if (!输入目标) {
-                    return 取文案(session, "textwar.coalition.lifecycle.invite.specify-target");
+                    return "请指定目标用户：可以 @对方 或输入 UID";
                 }
 
                 const { 目标用户ID, 目标用户名, 目标用户资料 } = await 目标解析(
@@ -365,20 +374,11 @@ export function 邀请加入联军(ctx: Context) {
                 const 目标uid = 目标用户资料.uid;
 
                 if (联军资料.联军成员列表?.[目标uid]) {
-                    return 取文案(session, "textwar.coalition.lifecycle.invite.already-member", {
-                        target: 目标用户名,
-                    });
+                    return `${目标用户名} 同志已在本联军中`;
                 }
 
                 if (目标用户资料.所在联军 && 目标用户资料.所在联军 !== 联军编号) {
-                    return 取文案(
-                        session,
-                        "textwar.coalition.lifecycle.invite.in-other-coalition",
-                        {
-                            target: 目标用户名,
-                            coalition: 目标用户资料.所在联军,
-                        },
-                    );
+                    return `${目标用户名} 同志已加入其他联军（${目标用户资料.所在联军}）`;
                 }
 
                 const 邀请键 = 构造邀请键(联军编号, 目标uid);
@@ -387,10 +387,7 @@ export function 邀请加入联军(ctx: Context) {
 
                 if (已有邀请 && 当前时间戳 < 已有邀请.过期时间戳) {
                     const 剩余秒数 = Math.ceil((已有邀请.过期时间戳 - 当前时间戳) / 1000);
-                    return 取文案(session, "textwar.coalition.lifecycle.invite.invite-pending", {
-                        target: 目标用户名,
-                        seconds: 剩余秒数,
-                    });
+                    return `${目标用户名} 同志已有待确认邀请，请等待对方同意（剩余约${剩余秒数}秒）`;
                 }
 
                 const 过期时间戳 = 当前时间戳 + 邀请有效期毫秒;
@@ -409,21 +406,16 @@ export function 邀请加入联军(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.invite.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.invite.beacon-content", {
-                        user: username,
-                        target: 目标用户名,
-                    }),
+                    通报标题: "联军外交通报",
+                    通报内容: `${username} 已向 ${目标用户名} 发出加入联军邀请`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.invite.reply", {
-                    user: username,
-                    target: 目标用户名,
-                    minutes: 有效分钟,
-                    code: 联军编号,
-                });
+                return 带横幅回复(`${username} 同志！
+已向 ${目标用户名} 发出联军邀请。
+请对方在 ${有效分钟} 分钟内发送：同意加入联军 ${联军编号}
+超时后邀请自动失效。`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -448,13 +440,11 @@ function 校验同意邀请资格(
 ): { 联军编号: string } {
     const 联军编号 = 输入联军编号?.trim();
     if (!联军编号) {
-        抛文案错误("textwar.coalition.lifecycle.accept.missing-code");
+        throw new Error("请提供联军编号，例如：同意加入联军 A12345");
     }
 
     if (用户资料.所在联军) {
-        抛文案错误("textwar.coalition.lifecycle.accept.already-in", {
-            coalition: 用户资料.所在联军,
-        });
+        throw new Error(`你已加入联军（${用户资料.所在联军}），无法重复同意邀请`);
     }
 
     return { 联军编号 };
@@ -465,12 +455,12 @@ function 校验邀请记录(联军编号: string, uid: string): void {
     const 邀请记录 = 联军邀请缓存.get(邀请键);
 
     if (!邀请记录) {
-        抛文案错误("textwar.coalition.lifecycle.accept.invite-not-found");
+        throw new Error("未找到你的有效邀请，可能已过期或被撤销");
     }
 
     if (Date.now() >= 邀请记录.过期时间戳) {
         联军邀请缓存.delete(邀请键);
-        抛文案错误("textwar.coalition.lifecycle.accept.invite-expired");
+        throw new Error("邀请已过期，请让对方重新发起邀请");
     }
 }
 
@@ -485,16 +475,12 @@ async function 查询联军并校验成员身份(
 
     if (!联军资料) {
         联军邀请缓存.delete(构造邀请键(联军编号, uid));
-        抛文案错误("textwar.coalition.lifecycle.accept.coalition-not-found", {
-            code: 联军编号,
-        });
+        throw new Error(`联军（${联军编号}）不存在，邀请已失效`);
     }
 
     if (联军资料.联军成员列表?.[uid]) {
         联军邀请缓存.delete(构造邀请键(联军编号, uid));
-        抛文案错误("textwar.coalition.lifecycle.accept.already-member", {
-            name: 联军资料.联军名称,
-        });
+        throw new Error(`你已经是 ${联军资料.联军名称} 成员，无需重复同意`);
     }
 
     return 联军资料;
@@ -525,7 +511,7 @@ function 构造联军成员更新数据(联军资料: CoalitionArmy, uid: string
 
 async function 分配新成员地区(
     ctx: Context,
-    session: Session,
+    _session: Session,
     联军资料: CoalitionArmy,
     联军编号: string,
     用户资料: 玩家完整资料,
@@ -544,18 +530,18 @@ async function 分配新成员地区(
             if (!新联军地区列表.includes(新分配地区)) {
                 新联军地区列表.push(新分配地区);
             }
-            地区分配提示 = 取文案(session, "textwar.coalition.lifecycle.accept.region-assigned", {
-                region: 新分配地区,
-            });
+            地区分配提示 = `
+■ 新分配地区：${新分配地区}`;
         } else {
-            地区分配提示 = 取文案(session, "textwar.coalition.lifecycle.accept.region-none");
+            地区分配提示 = `
+■ 地区分配：当前无可分配新地区`;
         }
     } else if (曾加入本联军) {
-        地区分配提示 = 取文案(session, "textwar.coalition.lifecycle.accept.region-rejoin");
+        地区分配提示 = `
+■ 地区分配：你曾加入过本联军，不再触发新地区分配`;
     } else {
-        地区分配提示 = 取文案(session, "textwar.coalition.lifecycle.accept.region-cap", {
-            cap: 联军地区上限,
-        });
+        地区分配提示 = `
+■ 地区分配：已达到上限（${联军地区上限}块）`;
     }
 
     return { 新分配地区, 新联军地区列表, 地区分配提示 };
@@ -679,24 +665,19 @@ export function 同意加入联军(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.accept.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.accept.beacon-content", {
-                        user: username,
-                    }),
+                    通报标题: "联军人事通报",
+                    通报内容: `${username} 已同意邀请并加入联军`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.accept.reply", {
-                    user: username,
-                    name: 联军资料.联军名称,
-                    code: 联军编号,
-                    regionInfo: 地区分配结果.地区分配提示,
-                });
+                return 带横幅回复(`${username} 同志！
+你已同意邀请并加入联军：${联军资料.联军名称}
+■ 联军编号：${联军编号}${地区分配结果.地区分配提示}`);
             } catch (error) {
                 if (新分配地区) {
                     await 回滚新分配地区(ctx, 新分配地区);
                 }
 
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -715,7 +696,7 @@ export function 退出联军(ctx: Context) {
                 });
 
                 if (联军资料.联军元首 === uid) {
-                    return 取文案(session, "textwar.coalition.lifecycle.leave.is-leader");
+                    return "你是联军元首，无法直接退出联军，请先移交元首身份";
                 }
 
                 await 移除联军成员(ctx, {
@@ -727,19 +708,15 @@ export function 退出联军(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.leave.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.leave.beacon-content", {
-                        user: username,
-                    }),
+                    通报标题: "联军人事通报",
+                    通报内容: `${username} 已主动退出联军`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.leave.reply", {
-                    user: username,
-                    name: 联军资料.联军名称,
-                    code: 联军编号,
-                });
+                return 带横幅回复(`${username} 同志！
+你已成功退出联军：${联军资料.联军名称}
+■ 联军编号：${联军编号}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -762,7 +739,7 @@ export function 移出联军(ctx: Context) {
 
                 const 输入目标 = 目标?.trim();
                 if (!输入目标) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.specify-target");
+                    return "请指定目标用户：可以 @对方 或输入 UID";
                 }
 
                 const { 目标用户ID, 目标用户名, 目标用户资料 } = await 目标解析(
@@ -773,28 +750,24 @@ export function 移出联军(ctx: Context) {
 
                 const 目标UID = 目标用户资料.uid;
                 if (目标UID === uid) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.self");
+                    return "不能移出自己";
                 }
 
                 if (目标用户资料.所在联军 !== 联军编号) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.not-in-coalition", {
-                        target: 目标用户名,
-                    });
+                    return `${目标用户名} 同志不在你的联军中`;
                 }
 
                 if (!联军资料.联军成员列表?.[目标UID]) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.not-in-members", {
-                        target: 目标用户名,
-                    });
+                    return `${目标用户名} 同志不在联军成员列表中`;
                 }
 
                 if (联军资料.联军元首 === 目标UID) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.leader");
+                    return "不能移出联军元首";
                 }
 
                 const 目标权限等级 = 获取联军权限等级(联军资料, 目标UID);
                 if (权限等级 <= 目标权限等级) {
-                    return 取文案(session, "textwar.coalition.lifecycle.kick.no-permission");
+                    return "权限不足，不能移出同级或更高权限成员";
                 }
 
                 await 移除联军成员(ctx, {
@@ -806,20 +779,15 @@ export function 移出联军(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.kick.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.kick.beacon-content", {
-                        user: username,
-                        target: 目标用户名,
-                    }),
+                    通报标题: "联军人事通报",
+                    通报内容: `${username} 已将 ${目标用户名} 移出联军`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.kick.reply", {
-                    user: username,
-                    target: 目标用户名,
-                    code: 联军编号,
-                });
+                return 带横幅回复(`${username} 同志！
+已将 ${目标用户名} 移出联军
+■ 联军编号：${联军编号}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -844,10 +812,7 @@ export function 政变(ctx: Context) {
                 const 前六总贡献 = 获取排除成员后前N贡献总和(联军资料, uid, 6);
 
                 if (我的贡献 <= 前六总贡献) {
-                    return 取文案(session, "textwar.coalition.lifecycle.coup.fail", {
-                        mine: 政变数字格式化(我的贡献),
-                        top6: 政变数字格式化(前六总贡献),
-                    });
+                    return `政变失败：你的贡献（${政变数字格式化(我的贡献)}）必须大于前六成员总贡献（${政变数字格式化(前六总贡献)}）`;
                 }
 
                 const 权限列表更新 = 政变后权限重置(联军资料, uid);
@@ -873,19 +838,16 @@ export function 政变(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.lifecycle.coup.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.lifecycle.coup.beacon-content", {
-                        user: username,
-                    }),
+                    通报标题: "联军政变通报",
+                    通报内容: `${username} 发动政变！！！他已成为新任联军元首与总理`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.lifecycle.coup.reply", {
-                    user: username,
-                    code: 联军编号,
-                    system: 联军政体.极权制,
-                });
+                return 带横幅回复(`${username} 同志！
+政变成功，你已成为新的联军元首与总理
+■ 联军编号：${联军编号}
+■ 当前政体：${联军政体.极权制}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

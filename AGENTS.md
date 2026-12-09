@@ -13,7 +13,7 @@
 ## 验证命令（改动后必须全部通过）
 
 ```bash
-bun run check          # biome check + typecheck + 文案守卫
+bun run check          # biome check + typecheck
 bun run build          # tsdown 构建产物至 lib/
 ```
 
@@ -21,8 +21,6 @@ bun run build          # tsdown 构建产物至 lib/
 
 - `bun run typecheck`：仅跑 TS7 类型检查（`tsc --noEmit`）
 - `bun run fix`：biome 自动修复并做类型检查
-- `bun run 生成文案`：修改 i18n 字典后同步类型定义与 `en-US` 字典
-- `bun run 文案守卫`：检查指令层是否存在硬编码中文文案（`--统计` 仅统计）
 
 ## 目录速览
 
@@ -32,7 +30,7 @@ src/
 ├── 数据库.ts        统一注册各业务域数据表
 ├── 装配.ts          统一挂载各业务域服务、定时任务与指令集
 ├── 配置/            Koishi Schema、默认值与运行时配置
-├── 共享/            跨业务域通用工具：格式化、会话守卫、违禁词、事件、i18n 与公共类型
+├── 共享/            跨业务域通用工具：格式化、会话守卫、违禁词、事件与公共类型
 ├── 玩家/            玩家注册、签到、跨端、工人、资源开采、科技、地堡与生产
 ├── 联军/            联军生命周期、成员权限、政体、资本统计与查询
 ├── 地区/            地区地理坐标、驻扎、资源、战略设施、权限与建筑
@@ -55,12 +53,12 @@ src/
 
 - **业务域与子目录**：中文命名，不带冗余前缀或「相关」后缀（如 `玩家/生产/`、`地区/建筑/`、`军事/战斗结算/`、`世界/地图/`）
 - **业务文件**：中文命名，按职责聚拢（如 `类型.ts`、`数据表.ts`、`查询与守卫.ts`、`xxx指令.ts`）
-- **技术基础设施文件**：保留约定文件名（如 `index.ts`、`runtime-resolver.ts`）
+- **技术基础设施文件**：保留约定文件名（如 `index.ts`、`运行时处理器.ts`）
 - **指令与装配导出**：指令数组导出 `<分组>指令`（如 `玩家查询指令`），服务或插件集合导出 `<域>服务列表` / `<域>插件列表`
 
-### 文案 i18n（强制，守卫会拦）
+### 指令与文案规范
 
-用户可见文案**只写在** `src/共享/i18n/字典/zh-CN/` 片段目录（单一事实源，按业务域划分片段 + `root.ts` 顶层键；键层级 `textwar.<域>.<分组>.<指令>.<键>`）。改完字典后必须执行 `bun run 生成文案`（同步类型 `文案键.ts`、`zh-CN/index.ts` 合并出口与 `字典/en-US/`）。指令层统一使用类型安全 helper：`带横幅回复`、`取文案`、`抛文案错误` 与 `指令错误转文本`；硬编码中文字符串会被 `scripts/文案守卫.ts` 拦截（合法数据标识符例外需登记在 `scripts/文案白名单.json`）。**禁止**在指令文件内调用 `ctx.i18n.define` 或定义局部文案字典。
+指令文件直接编写中文回复文案（如需统一前缀可使用 `带横幅回复(...)`），校验或业务失败时直接 `throw new Error("...")`，由指令 `action` 内的 `catch (error) { return (error as Error).message; }` 统一返回给用户。
 
 ### 边界依赖（`.fallowrc.json` 守护）
 
@@ -70,7 +68,7 @@ src/
 
 ### 指令注册模式
 
-指令文件导出 `export function xxx指令(ctx: Context)`，内部通过 `ctx.command(...).action(...)` 注册，然后在所属业务域 `index.ts` 汇入指令数组，最终由 `src/装配.ts` 统一挂载。指令 `action` 内统一使用 `try { ... } catch (e) { return 指令错误转文本(ctx, e); }` 处理异常。
+指令文件导出 `export function xxx指令(ctx: Context)`，内部通过 `ctx.command(...).action(...)` 注册，然后在所属业务域 `index.ts` 汇入指令数组，最终由 `src/装配.ts` 统一挂载。指令 `action` 内统一使用 `try { ... } catch (error) { return (error as Error).message; }` 处理异常。
 
 ## 已知陷阱
 
@@ -82,4 +80,3 @@ src/
 ## 相关文档
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：整体架构、依赖边界、业务域结构与命名约定
-- [docs/i18n/方案.md](docs/i18n/方案.md)：i18n 字典组织与文案守卫规范

@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
 import { 格式化, type 玩家完整资料 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import { 更新玩家资料, 玩家检查 } from "./查询与守卫.js";
 import type { Player, PlayerWarData } from "./类型.js";
 
@@ -90,26 +89,25 @@ export function 修建地堡(ctx: Context) {
                 const { id, username, 用户资料 } = await 玩家检查(ctx, session);
 
                 if (!地堡类型) {
-                    return 取文案(session, "textwar.player.bunker.build.usage", {
-                        types: Object.keys(地堡库).join("/"),
-                    });
+                    return `====[地堡建设]====
+□格式：修建地堡 <类型>
+□支持：${Object.keys(地堡库).join("/")}
+□地下工厂：2000万生产力
+□地下机库：1000万生产力
+□地下弹药库：200万生产力`;
                 }
 
                 const 配置 = 地堡库[地堡类型];
                 if (!配置) {
-                    return 取文案(session, "textwar.player.bunker.build.not-found", {
-                        types: Object.keys(地堡库).join("/"),
-                    });
+                    return `地堡类型不存在。支持：${Object.keys(地堡库).join("/")}`;
                 }
 
                 if (用户资料.生产次数 <= 0) {
-                    return 取文案(session, "textwar.player.bunker.build.no-attempts");
+                    return "生产次数不足";
                 }
 
                 if (用户资料[配置.完成字段] as boolean) {
-                    return 取文案(session, "textwar.player.bunker.build.already-built", {
-                        name: 配置.name,
-                    });
+                    return `${配置.name}已建造完毕`;
                 }
 
                 const 已投入 = 用户资料[配置.投入字段] as number;
@@ -117,11 +115,11 @@ export function 修建地堡(ctx: Context) {
                 const 工资 = 用户资料.工人 * 用户资料.工人工资;
 
                 if (当前生产力 <= 0) {
-                    return 取文案(session, "textwar.player.bunker.build.zero-productivity");
+                    return "生产力为零";
                 }
 
                 if (工资 > 用户资料.生活资料) {
-                    return 取文案(session, "textwar.player.bunker.build.supplies-short");
+                    return "生活资料不足，无法支付工人工资";
                 }
 
                 const 剩余投入 = 配置.需求生产力 - 已投入;
@@ -142,23 +140,17 @@ export function 修建地堡(ctx: Context) {
                 await 更新玩家资料(ctx, id, 更新对象);
 
                 const 完成提示 =
-                    新投入 >= 配置.需求生产力
-                        ? 取文案(session, "textwar.player.bunker.build.status-done")
-                        : 取文案(session, "textwar.player.bunker.build.status-progress", {
-                              percent: 进度百分比.toFixed(2),
-                          });
+                    新投入 >= 配置.需求生产力 ? "✓已完成" : `${进度百分比.toFixed(2)}%`;
 
-                return 取文案(session, "textwar.player.bunker.build.reply", {
-                    user: username,
-                    name: 配置.name,
-                    invested: 格式化(实际投入),
-                    wage: 格式化(工资),
-                    old: 格式化(已投入),
-                    new: 格式化(新投入),
-                    status: 完成提示,
-                });
+                return `====[地堡建设]====
+${username} 同志：
+□ 类型：${配置.name}
+□ 投入生产力：${格式化(实际投入)}
+□ 消耗工资：${格式化(工资)}
+□ 累计投入：${格式化(已投入)} → ${格式化(新投入)}
+□ 状态：${完成提示}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -169,28 +161,24 @@ export function 转移地堡物资(ctx: Context) {
             const { id, 用户资料 } = await 玩家检查(ctx, session);
 
             if (!物资 || !数量) {
-                return 取文案(session, "textwar.player.bunker.transfer.usage-ground", {
-                    items: Object.keys(物资库).join("/"),
-                });
+                return `====[工业生产]====
+□格式：转入地面 物资 数量
+□示例：转入地面 战斗机 100
+□物资：${Object.keys(物资库).join("/")}`;
             }
 
             if (数量 <= 0 || !Number.isInteger(数量)) {
-                return 取文案(session, "textwar.player.bunker.transfer.invalid-count");
+                return "请输入正确的数量";
             }
 
             const 配置 = 物资库[物资];
             if (!配置) {
-                return 取文案(session, "textwar.player.bunker.transfer.not-found", {
-                    items: Object.keys(物资库).join("/"),
-                });
+                return `物资不存在。支持：${Object.keys(物资库).join("/")}`;
             }
 
             const 地下数值 = 用户资料[配置.地下字段] as number;
             if (数量 > 地下数值) {
-                return 取文案(session, "textwar.player.bunker.transfer.underground-short", {
-                    name: 配置.name,
-                    count: 格式化(地下数值),
-                });
+                return `地下${配置.name}不足！当前：${格式化(地下数值)}`;
             }
 
             const 地面数值 = 用户资料[配置.字段] as number;
@@ -200,13 +188,11 @@ export function 转移地堡物资(ctx: Context) {
                 [配置.字段]: 地面数值 + 数量,
             });
 
-            return 取文案(session, "textwar.player.bunker.transfer.reply-ground", {
-                name: 配置.name,
-                old: 格式化(地面数值),
-                new: 格式化(地面数值 + 数量),
-            });
+            return `====[工业生产]====
+成功转入地面
+■ ${配置.name}：${格式化(地面数值)} → ${格式化(地面数值 + 数量)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 
@@ -215,32 +201,28 @@ export function 转移地堡物资(ctx: Context) {
             const { id, 用户资料 } = await 玩家检查(ctx, session);
 
             if (!物资 || !数量) {
-                return 取文案(session, "textwar.player.bunker.transfer.usage-underground", {
-                    items: Object.keys(物资库).join("/"),
-                });
+                return `====[工业生产]====
+□格式：转入地下 物资 数量
+□示例：转入地下 战斗机 100
+□物资：${Object.keys(物资库).join("/")}`;
             }
 
             if (数量 <= 0 || !Number.isInteger(数量)) {
-                return 取文案(session, "textwar.player.bunker.transfer.invalid-count");
+                return "请输入正确的数量";
             }
 
             const 配置 = 物资库[物资];
             if (!配置) {
-                return 取文案(session, "textwar.player.bunker.transfer.not-found", {
-                    items: Object.keys(物资库).join("/"),
-                });
+                return `物资不存在。支持：${Object.keys(物资库).join("/")}`;
             }
 
             if (!(用户资料[配置.地堡] as boolean)) {
-                return 取文案(session, "textwar.player.bunker.transfer.bunker-not-built");
+                return "地堡未建造，无法转入";
             }
 
             const 源数值 = 用户资料[配置.字段] as number;
             if (数量 > 源数值) {
-                return 取文案(session, "textwar.player.bunker.transfer.ground-short", {
-                    name: 配置.name,
-                    count: 格式化(源数值),
-                });
+                return `${配置.name}不足！当前：${格式化(源数值)}`;
             }
 
             const 目标数值 = 用户资料[配置.地下字段] as number;
@@ -250,13 +232,11 @@ export function 转移地堡物资(ctx: Context) {
                 [配置.地下字段]: 目标数值 + 数量,
             });
 
-            return 取文案(session, "textwar.player.bunker.transfer.reply-underground", {
-                name: 配置.name,
-                old: 格式化(源数值),
-                new: 格式化(源数值 - 数量),
-            });
+            return `====[工业生产]====
+成功转入地下
+■ ${配置.name}：${格式化(源数值)} → ${格式化(源数值 - 数量)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -266,24 +246,17 @@ export function 我的地堡(ctx: Context) {
         try {
             const { username, 用户资料 } = await 玩家检查(ctx, session);
 
-            const 工厂状态 = 用户资料.是否有地下工厂
-                ? 取文案(session, "textwar.player.bunker.mine.built")
-                : 取文案(session, "textwar.player.bunker.mine.not-built");
-            const 机库状态 = 用户资料.是否有地下机库
-                ? 取文案(session, "textwar.player.bunker.mine.built")
-                : 取文案(session, "textwar.player.bunker.mine.not-built");
-            const 弹药库状态 = 用户资料.是否有地下弹药库
-                ? 取文案(session, "textwar.player.bunker.mine.built")
-                : 取文案(session, "textwar.player.bunker.mine.not-built");
+            const 工厂状态 = 用户资料.是否有地下工厂 ? "✓已建造" : "✗未建造";
+            const 机库状态 = 用户资料.是否有地下机库 ? "✓已建造" : "✗未建造";
+            const 弹药库状态 = 用户资料.是否有地下弹药库 ? "✓已建造" : "✗未建造";
 
-            return 取文案(session, "textwar.player.bunker.mine.reply", {
-                user: username,
-                factory: 工厂状态,
-                hangar: 机库状态,
-                ammo: 弹药库状态,
-            });
+            return `=====[我的地堡]=====
+ ${username} 同志：
+■ 地下工厂：${工厂状态}
+■ 地下机库：${机库状态}
+■ 地下弹药库：${弹药库状态}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -293,12 +266,11 @@ export function 我的地下工厂(ctx: Context) {
         try {
             const { username, 用户资料 } = await 玩家检查(ctx, session);
 
-            return 取文案(session, "textwar.player.bunker.underground-factory.reply", {
-                user: username,
-                workers: 格式化(用户资料.地下工人),
-            });
+            return `====[地下工厂]====
+${username} 同志：
+■ 地下工人：${格式化(用户资料.地下工人)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -308,19 +280,18 @@ export function 我的地下机库(ctx: Context) {
         try {
             const { username, 用户资料 } = await 玩家检查(ctx, session);
 
-            return 取文案(session, "textwar.player.bunker.underground-hangar.reply", {
-                user: username,
-                scout: 格式化(用户资料.地下侦察机),
-                fighter: 格式化(用户资料.地下战斗机),
-                awacs: 格式化(用户资料.地下预警机),
-                tacticalBomber: 格式化(用户资料.地下战术轰炸机),
-                strategicBomber: 格式化(用户资料.地下战略轰炸机),
-                stealthBomber: 格式化(用户资料.地下隐形轰炸机),
-                heavyTransport: 格式化(用户资料.地下大型运输机),
-                lightTransport: 格式化(用户资料.地下小型运输机),
-            });
+            return `====[地下机库]====
+${username} 同志：
+■ 侦察机：${格式化(用户资料.地下侦察机)}
+■ 战斗机：${格式化(用户资料.地下战斗机)}
+■ 预警机：${格式化(用户资料.地下预警机)}
+■ 战术轰：${格式化(用户资料.地下战术轰炸机)}
+■ 战略轰：${格式化(用户资料.地下战略轰炸机)}
+■ 隐轰：${格式化(用户资料.地下隐形轰炸机)}
+■ 大运：${格式化(用户资料.地下大型运输机)}
+■ 小运：${格式化(用户资料.地下小型运输机)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -333,13 +304,12 @@ export function 我的地下弹药库(ctx: Context) {
             try {
                 const { username, 用户资料 } = await 玩家检查(ctx, session);
 
-                return 取文案(session, "textwar.player.bunker.underground-ammo.reply", {
-                    user: username,
-                    rockets: 格式化(用户资料.地下火箭弹),
-                    ammo: 格式化(用户资料.地下防空弹药),
-                });
+                return `====[地下弹药库]====
+${username} 同志：
+■ 地下火箭弹：${格式化(用户资料.地下火箭弹)}
+■ 地下防空弹药：${格式化(用户资料.地下防空弹药)}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

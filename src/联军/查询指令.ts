@@ -1,6 +1,5 @@
 import type { Context, Session } from "koishi";
-import { 会话检查, 格式化, 目标联军解析, 目标解析 } from "#/共享";
-import { 取文案, 带横幅回复, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
+import { 会话检查, 带横幅回复, 格式化, 目标联军解析, 目标解析 } from "#/共享";
 import { 玩家检查 } from "#/玩家";
 import {
     玩家联军权限设置,
@@ -21,17 +20,16 @@ export function 我的联军(ctx: Context) {
                 const { username, 联军资料 } = await 玩家联军检查(ctx, session);
                 const 展示联军名称 = 获取联军展示名称(联军资料);
 
-                return 带横幅回复(session, "textwar.coalition.query.mine.reply", {
-                    user: username,
-                    name: 展示联军名称,
-                    id: 联军资料.联军编号,
-                    polity: 联军资料.联军政治体制,
-                    members: 格式化(联军资料.联军成员数量),
-                    capital: 联军资料.联军首都,
-                    gdp: 格式化(联军资料.当天内资本增量),
-                });
+                return 带横幅回复(`${username} 同志！
+你的联军信息如下：
+■ 名称：${展示联军名称}
+■ 编号：${联军资料.联军编号}
+■ 政体：${联军资料.联军政治体制}
+■ 成员：${格式化(联军资料.联军成员数量)} 个
+■ 首都：${联军资料.联军首都}
+今日GDP：${格式化(联军资料.当天内资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -48,22 +46,16 @@ export function 我的联军权限(ctx: Context) {
 
                 const 联军权限配置 = await 获取联军权限配置(ctx, 联军编号);
                 const 权限详情 = 联军权限动作列表
-                    .map((动作) =>
-                        取文案(session, "textwar.coalition.query.my-permissions.entry", {
-                            action: 动作,
-                            level: 联军权限配置[动作],
-                        }),
-                    )
+                    .map((动作) => `□ ${动作}: ${联军权限配置[动作]}级`)
                     .join("\n");
 
-                return 带横幅回复(session, "textwar.coalition.query.my-permissions.reply", {
-                    user: username,
-                    level: 权限等级,
-                    id: 联军编号,
-                    detail: 权限详情,
-                });
+                return 带横幅回复(`${username} 同志：
+■ 你的联军权限：${权限等级}级
+■ 联军编号：${联军编号}
+联军操作权限需求：
+${权限详情}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -80,16 +72,14 @@ export function 他的联军(ctx: Context) {
                     目标,
                 );
 
-                return 带横幅回复(session, "textwar.coalition.query.info.reply", {
-                    user: 目标用户名,
-                    name: 展示联军名称,
-                    id: 联军资料.联军编号,
-                    members: 格式化(联军资料.联军成员数量),
-                    capital: 联军资料.联军首都,
-                    gdp: 格式化(联军资料.当天内资本增量),
-                });
+                return 带横幅回复(`${目标用户名} 同志的联军信息：
+■ 联军名称：${展示联军名称}
+■ 联军编号：${联军资料.联军编号}
+■ 联军成员：${格式化(联军资料.联军成员数量)}
+■ 联军首都：${联军资料.联军首都}
+今日GDP：${格式化(联军资料.当天内资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -116,17 +106,13 @@ export function 联军编号(ctx: Context) {
                 }
 
                 if (!联军编号) {
-                    抛文案错误("textwar.coalition.query.not-in-coalition", {
-                        user: 查询用户名,
-                    });
+                    throw new Error(`${查询用户名} 同志目前不在任何联军中`);
                 }
 
-                return 带横幅回复(session, "textwar.coalition.query.number.reply", {
-                    user: 查询用户名,
-                    id: 联军编号,
-                });
+                return 带横幅回复(`${查询用户名} 同志：
+联军编号：${联军编号}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -153,25 +139,22 @@ export function 联军生活资料查询(ctx: Context) {
                 }
 
                 if (!联军编号) {
-                    抛文案错误("textwar.coalition.query.not-in-coalition", {
-                        user: 查询用户名,
-                    });
+                    throw new Error(`${查询用户名} 同志目前不在任何联军中`);
                 }
 
                 const [联军资料] = await ctx.database.get("征战联军表", {
                     联军编号,
                 });
                 if (!联军资料) {
-                    抛文案错误("textwar.coalition.query.data-missing");
+                    throw new Error("数据异常：已记录所在联军但未找到联军档案，请联系管理员");
                 }
 
-                return 带横幅回复(session, "textwar.coalition.query.supplies.reply", {
-                    user: 查询用户名,
-                    id: 联军资料.联军编号,
-                    supplies: 格式化(联军资料.联军生活资料 ?? 0),
-                });
+                return 带横幅回复(`${查询用户名} 同志！
+联军资本储备如下：
+联军编号：${联军资料.联军编号}
+生活资料：${格式化(联军资料.联军生活资料 ?? 0)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -196,7 +179,7 @@ function 解析增量区间(输入?: string): 增量区间 {
         return "七天";
     }
 
-    抛文案错误("textwar.coalition.query.gdp.range-invalid");
+    throw new Error("仅支持：当天 / 三天 / 七天");
 }
 
 function 读取资本增量(联军资料: 联军增量字段, 区间: 增量区间): number {
@@ -227,12 +210,12 @@ async function 查询对象联军资本增量(
     }
 
     if (!联军编号) {
-        抛文案错误("textwar.coalition.query.not-in-coalition", { user: 查询用户名 });
+        throw new Error(`${查询用户名} 同志目前不在任何联军中`);
     }
 
     const [联军资料] = await ctx.database.get("征战联军表", { 联军编号 });
     if (!联军资料) {
-        抛文案错误("textwar.coalition.query.data-missing");
+        throw new Error("数据异常：已记录所在联军但未找到联军档案，请联系管理员");
     }
 
     return {
@@ -259,14 +242,11 @@ export function 联军生产总值查询(ctx: Context) {
                     目标,
                 );
 
-                return 带横幅回复(session, "textwar.coalition.query.gdp.reply", {
-                    user: 查询用户名,
-                    id: 联军编号,
-                    range: 区间,
-                    value: 格式化(资本增量),
-                });
+                return 带横幅回复(`${查询用户名} 同志：
+联军编号：${联军编号}
+${区间}资本增量：${格式化(资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -282,14 +262,11 @@ export function 联军生产总值查询(ctx: Context) {
                     目标,
                 );
 
-                return 带横幅回复(session, "textwar.coalition.query.gdp.reply", {
-                    user: 查询用户名,
-                    id: 联军编号,
-                    range: "当天",
-                    value: 格式化(资本增量),
-                });
+                return 带横幅回复(`${查询用户名} 同志：
+联军编号：${联军编号}
+${"当天"}资本增量：${格式化(资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -305,14 +282,11 @@ export function 联军生产总值查询(ctx: Context) {
                     目标,
                 );
 
-                return 带横幅回复(session, "textwar.coalition.query.gdp.reply", {
-                    user: 查询用户名,
-                    id: 联军编号,
-                    range: "三天",
-                    value: 格式化(资本增量),
-                });
+                return 带横幅回复(`${查询用户名} 同志：
+联军编号：${联军编号}
+${"三天"}资本增量：${格式化(资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -328,14 +302,11 @@ export function 联军生产总值查询(ctx: Context) {
                     目标,
                 );
 
-                return 带横幅回复(session, "textwar.coalition.query.gdp.reply", {
-                    user: 查询用户名,
-                    id: 联军编号,
-                    range: "七天",
-                    value: 格式化(资本增量),
-                });
+                return 带横幅回复(`${查询用户名} 同志：
+联军编号：${联军编号}
+${"七天"}资本增量：${格式化(资本增量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -356,12 +327,11 @@ export function 地区列表(ctx: Context) {
                     是否必须在成员列表: true,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.query.regions.reply", {
-                    user: username,
-                    regions: 联军资料.联军地区列表.join("\n    - "),
-                });
+                return 带横幅回复(`${username} 同志：
+联军地区列表:
+    - ${联军资料.联军地区列表.join("\n    - ")}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -384,14 +354,13 @@ export function 成员列表(ctx: Context) {
                 const 成员列表 = Object.keys(联军资料.联军成员列表 ?? {});
                 const 成员文本 = 成员列表.length
                     ? 成员列表.map((成员) => `    - ${成员}`).join("\n")
-                    : 取文案(session, "textwar.coalition.query.members.empty");
+                    : "    -暂无成员";
 
-                return 带横幅回复(session, "textwar.coalition.query.members.reply", {
-                    user: username,
-                    list: 成员文本,
-                });
+                return 带横幅回复(`${username} 同志：
+联军成员列表:
+${成员文本}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -423,14 +392,13 @@ export function 贡献排行(ctx: Context) {
                                   `  ${索引 + 1}.  ${成员.成员ID} - ${格式化(成员.联军贡献)}`,
                           )
                           .join("\n")
-                    : 取文案(session, "textwar.coalition.query.contributions.empty");
+                    : "    暂无贡献数据";
 
-                return 带横幅回复(session, "textwar.coalition.query.contributions.reply", {
-                    user: username,
-                    list: 排行文本,
-                });
+                return 带横幅回复(`${username} 同志：
+联军贡献排行：
+${排行文本}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -469,17 +437,11 @@ function 创建固定等级命令(ctx: Context, 命令名: string, 等级: 1 | 2
                 是否必须在成员列表: true,
             });
 
-            return 带横幅回复(session, "textwar.coalition.query.permission-list.reply", {
-                user: username,
-                level: 等级,
-                list: 格式化权限列表(
-                    联军资料,
-                    等级,
-                    取文案(session, "textwar.coalition.query.permission-list.empty"),
-                ),
-            });
+            return 带横幅回复(`${username} 同志：
+${等级}级权限成员列表：
+${格式化权限列表(联军资料, 等级, "    - 暂无成员")}`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -503,25 +465,19 @@ export function 权限列表(ctx: Context) {
 
                 const 标准输入 = 输入等级?.trim();
                 if (!标准输入) {
-                    return 取文案(session, "textwar.coalition.query.permission-list.missing-level");
+                    return "请指定权限等级：1/2/3/4（或 一级/二级/三级/四级）";
                 }
 
                 const 权限等级 = 等级映射[标准输入];
                 if (!权限等级) {
-                    return 取文案(session, "textwar.coalition.query.permission-list.invalid-level");
+                    return "无效权限等级，请使用：1/2/3/4（或 一级/二级/三级/四级）";
                 }
 
-                return 带横幅回复(session, "textwar.coalition.query.permission-list.reply", {
-                    user: username,
-                    level: 权限等级,
-                    list: 格式化权限列表(
-                        联军资料,
-                        权限等级,
-                        取文案(session, "textwar.coalition.query.permission-list.empty"),
-                    ),
-                });
+                return 带横幅回复(`${username} 同志：
+${权限等级}级权限成员列表：
+${格式化权限列表(联军资料, 权限等级, "    - 暂无成员")}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

@@ -1,6 +1,6 @@
 import type { Context, Session } from "koishi";
 import { 尝试发送地区信号塔通报, 尝试发送联军信号塔通报 } from "#/信号塔";
-import { 取文案, 带横幅回复, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
+import { 带横幅回复 } from "#/共享";
 import {
     地区司令设置检查,
     地区总督设置检查,
@@ -19,12 +19,12 @@ export async function 校验地区职务目标(
 ): Promise<void> {
     const [目标配置] = await ctx.database.get("征战玩家配置表", { username: 目标玩家名称 });
     if (!目标配置) {
-        抛文案错误("textwar.region.perms.appoint.not-found", { user: 目标玩家名称 });
+        throw new Error(`未找到玩家「${目标玩家名称}」，请输入已注册玩家的名称`);
     }
     if (地区控制国) {
         const [目标档案] = await ctx.database.get("征战玩家表", { id: 目标配置.id });
         if (目标档案?.所在联军 !== 地区控制国) {
-            抛文案错误("textwar.region.perms.appoint.not-member", { user: 目标玩家名称 });
+            throw new Error(`「${目标玩家名称}」不是本地区控制联军的成员，无法担任该职务`);
         }
     }
 }
@@ -37,7 +37,7 @@ async function 执行设置司令(
 ): Promise<string> {
     const 目标玩家名称 = 目标玩家参数?.trim();
     if (!目标玩家名称) {
-        return 取文案(session, "textwar.region.perms.appoint.missing-target");
+        return "请指定目标玩家名称";
     }
 
     const { username, 地区编号, 展示地区名称, 地区资料, 地区战略资料 } = await 地区司令设置检查(
@@ -50,11 +50,7 @@ async function 执行设置司令(
 
     const 原司令 = (地区战略资料.地区司令 ?? "").trim();
     if (原司令 === 目标玩家名称) {
-        return 取文案(session, "textwar.region.commander.same-state", {
-            region: 展示地区名称,
-            regionId: 地区编号,
-            user: 目标玩家名称,
-        });
+        return `${展示地区名称}（${地区编号}）已经是 ${目标玩家名称} 担任司令`;
     }
 
     await 更新地区战略资料(ctx, 地区编号, {
@@ -65,13 +61,8 @@ async function 执行设置司令(
     if (地区所属联军) {
         await 尝试发送联军信号塔通报(ctx, {
             联军编号: 地区所属联军,
-            通报标题: 取文案(session, "textwar.region.commander.beacon-title"),
-            通报内容: 取文案(session, "textwar.region.commander.beacon-content", {
-                user: username,
-                region: 展示地区名称,
-                regionId: 地区编号,
-                target: 目标玩家名称,
-            }),
+            通报标题: "地区军事变更",
+            通报内容: `${username} 在 ${展示地区名称}（${地区编号}）任免地区司令为 ${目标玩家名称}`,
         });
     }
 
@@ -84,13 +75,11 @@ async function 执行设置司令(
         操作者: username,
     });
 
-    return 带横幅回复(session, "textwar.region.commander.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        old: 原司令 || 取文案(session, "textwar.region.station.mine.no-governor"),
-        target: 目标玩家名称,
-    });
+    return 带横幅回复(`${username} 同志！
+地区司令已更新
+■ 地区：${展示地区名称}（${地区编号}）
+■ 原司令：${原司令 || "暂无"}
+■ 新司令：${目标玩家名称}`);
 }
 
 export function 设置司令(ctx: Context) {
@@ -101,7 +90,7 @@ export function 设置司令(ctx: Context) {
             try {
                 return await 执行设置司令(ctx, session, 目标玩家参数, 地区编号参数);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -114,7 +103,7 @@ async function 执行设置总督(
 ): Promise<string> {
     const 目标玩家名称 = 目标玩家参数?.trim();
     if (!目标玩家名称) {
-        return 取文案(session, "textwar.region.perms.appoint.missing-target");
+        return "请指定目标玩家名称";
     }
 
     const { username, 地区编号, 展示地区名称, 地区资料 } = await 地区总督设置检查(
@@ -127,11 +116,7 @@ async function 执行设置总督(
 
     const 原总督 = (地区资料.地区总督 ?? "").trim();
     if (原总督 === 目标玩家名称) {
-        return 取文案(session, "textwar.region.governor.same-state", {
-            region: 展示地区名称,
-            regionId: 地区编号,
-            user: 目标玩家名称,
-        });
+        return `${展示地区名称}（${地区编号}）已经是 ${目标玩家名称} 担任总督`;
     }
 
     await 更新地区资料(ctx, 地区编号, {
@@ -142,13 +127,8 @@ async function 执行设置总督(
     if (地区所属联军) {
         await 尝试发送联军信号塔通报(ctx, {
             联军编号: 地区所属联军,
-            通报标题: 取文案(session, "textwar.region.governor.beacon-title"),
-            通报内容: 取文案(session, "textwar.region.governor.beacon-content", {
-                user: username,
-                region: 展示地区名称,
-                regionId: 地区编号,
-                target: 目标玩家名称,
-            }),
+            通报标题: "地区政务变更",
+            通报内容: `${username} 在 ${展示地区名称}（${地区编号}）任免地区总督为 ${目标玩家名称}`,
         });
     }
 
@@ -161,13 +141,11 @@ async function 执行设置总督(
         操作者: username,
     });
 
-    return 带横幅回复(session, "textwar.region.governor.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        old: 原总督 || 取文案(session, "textwar.region.station.mine.no-governor"),
-        target: 目标玩家名称,
-    });
+    return 带横幅回复(`${username} 同志！
+地区总督已更新
+■ 地区：${展示地区名称}（${地区编号}）
+■ 原总督：${原总督 || "暂无"}
+■ 新总督：${目标玩家名称}`);
 }
 
 export function 设置总督(ctx: Context) {
@@ -178,7 +156,7 @@ export function 设置总督(ctx: Context) {
             try {
                 return await 执行设置总督(ctx, session, 目标玩家参数, 地区编号参数);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -218,27 +196,17 @@ async function 执行驻扎权限设置(
     const 原状态 = 地区资料.允许非联军成员驻扎 ?? true;
 
     if (原状态 === 允许非联军成员驻扎) {
-        return 取文案(session, "textwar.region.perms.garrison.same-state", {
-            region: 展示地区名称,
-            regionId: 地区编号,
-        });
+        return `${展示地区名称}（${地区编号}）当前已是该驻扎权限状态`;
     }
 
     await 更新地区资料(ctx, 地区编号, {
         允许非联军成员驻扎,
     });
 
-    return 带横幅回复(session, "textwar.region.perms.garrison.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        permission: 取文案(
-            session,
-            允许非联军成员驻扎
-                ? "textwar.region.perms.garrison.allow"
-                : "textwar.region.perms.garrison.deny",
-        ),
-    });
+    return 带横幅回复(`${username} 同志！
+地区驻扎权限已更新
+■ 地区：${展示地区名称}（${地区编号}）
+■ 新权限：${允许非联军成员驻扎 ? "允许非联军成员驻扎" : "仅联军成员可驻扎"}`);
 }
 
 export function 设置驻扎权限(ctx: Context) {
@@ -249,12 +217,12 @@ export function 设置驻扎权限(ctx: Context) {
             try {
                 const 权限模式 = 解析驻扎权限模式(权限模式参数);
                 if (!权限模式) {
-                    return 取文案(session, "textwar.region.perms.garrison.invalid-args");
+                    return "参数无效，请使用：允许 / 限制（可选地区编号）";
                 }
 
                 return await 执行驻扎权限设置(ctx, session, 地区编号参数, 权限模式);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -264,7 +232,7 @@ export function 设置驻扎权限(ctx: Context) {
             try {
                 return await 执行驻扎权限设置(ctx, session, 地区编号参数, "允许全部");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -274,7 +242,7 @@ export function 设置驻扎权限(ctx: Context) {
             try {
                 return await 执行驻扎权限设置(ctx, session, 地区编号参数, "仅联军");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -312,27 +280,17 @@ async function 执行机场权限设置(
     const 原状态 = 地区资料.允许非联军成员使用机场 ?? true;
 
     if (原状态 === 允许非联军成员使用机场) {
-        return 取文案(session, "textwar.region.perms.airport.same-state", {
-            region: 展示地区名称,
-            regionId: 地区编号,
-        });
+        return `${展示地区名称}（${地区编号}）当前已是该机场权限状态`;
     }
 
     await 更新地区资料(ctx, 地区编号, {
         允许非联军成员使用机场,
     });
 
-    return 带横幅回复(session, "textwar.region.perms.airport.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        permission: 取文案(
-            session,
-            允许非联军成员使用机场
-                ? "textwar.region.perms.airport.allow"
-                : "textwar.region.perms.airport.deny",
-        ),
-    });
+    return 带横幅回复(`${username} 同志！
+地区机场权限已更新
+■ 地区：${展示地区名称}（${地区编号}）
+■ 新权限：${允许非联军成员使用机场 ? "允许非联军成员使用机场" : "仅联军成员可使用机场"}`);
 }
 
 export function 设置机场权限(ctx: Context) {
@@ -345,12 +303,12 @@ export function 设置机场权限(ctx: Context) {
             try {
                 const 权限模式 = 解析机场权限模式(权限模式参数);
                 if (!权限模式) {
-                    return 取文案(session, "textwar.region.perms.airport.invalid-args");
+                    return "参数无效，请使用：允许 / 限制（可选地区编号）";
                 }
 
                 return await 执行机场权限设置(ctx, session, 地区编号参数, 权限模式);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -361,7 +319,7 @@ export function 设置机场权限(ctx: Context) {
             try {
                 return await 执行机场权限设置(ctx, session, 地区编号参数, "允许全部");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -372,7 +330,7 @@ export function 设置机场权限(ctx: Context) {
             try {
                 return await 执行机场权限设置(ctx, session, 地区编号参数, "仅联军");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -410,25 +368,17 @@ async function 执行战机权限设置(
     const 原状态 = 地区资料.允许机场使用战斗机 ?? true;
 
     if (原状态 === 允许机场使用战斗机) {
-        return 取文案(session, "textwar.region.perms.jet.same-state", {
-            region: 展示地区名称,
-            regionId: 地区编号,
-        });
+        return `${展示地区名称}（${地区编号}）当前已是该战机权限状态`;
     }
 
     await 更新地区资料(ctx, 地区编号, {
         允许机场使用战斗机,
     });
 
-    return 带横幅回复(session, "textwar.region.perms.jet.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        permission: 取文案(
-            session,
-            允许机场使用战斗机 ? "textwar.region.perms.jet.allow" : "textwar.region.perms.jet.deny",
-        ),
-    });
+    return 带横幅回复(`${username} 同志！
+地区机场战机权限已更新
+■ 地区：${展示地区名称}（${地区编号}）
+■ 新权限：${允许机场使用战斗机 ? "允许在机场使用战斗机" : "禁止在机场使用战斗机"}`);
 }
 
 export function 设置战机权限(ctx: Context) {
@@ -439,12 +389,12 @@ export function 设置战机权限(ctx: Context) {
             try {
                 const 权限模式 = 解析战机权限模式(权限模式参数);
                 if (!权限模式) {
-                    return 取文案(session, "textwar.region.perms.jet.invalid-args");
+                    return "参数无效，请使用：允许 / 禁止（可选地区编号）";
                 }
 
                 return await 执行战机权限设置(ctx, session, 地区编号参数, 权限模式);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -456,7 +406,7 @@ export function 设置战机权限(ctx: Context) {
             try {
                 return await 执行战机权限设置(ctx, session, 地区编号参数, "允许战机");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 
@@ -468,7 +418,7 @@ export function 设置战机权限(ctx: Context) {
             try {
                 return await 执行战机权限设置(ctx, session, 地区编号参数, "禁止战机");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

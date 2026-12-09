@@ -1,6 +1,5 @@
 import type { Context, Session } from "koishi";
 import { 会话检查, 格式化 } from "#/共享";
-import { 取文案, 抛文案错误 } from "#/共享/i18n";
 import type { Player } from "#/玩家";
 import { 更新玩家资料, 玩家检查 } from "#/玩家";
 import {
@@ -284,21 +283,13 @@ export async function 执行资源与工资结算(
     };
 }
 
-export function 组装消耗文本(session: Session, 资源消耗: 资源需求配置): string[] {
+export function 组装消耗文本(_session: Session, 资源消耗: 资源需求配置): string[] {
     const 文本: string[] = [];
     if ((资源消耗["钢铁"] ?? 0) > 0) {
-        文本.push(
-            取文案(session, "textwar.region.build.steel-cost", {
-                value: 格式化(资源消耗["钢铁"] ?? 0),
-            }),
-        );
+        文本.push(`■ 钢铁消耗：${格式化(资源消耗["钢铁"] ?? 0)}`);
     }
     if ((资源消耗["金属铝"] ?? 0) > 0) {
-        文本.push(
-            取文案(session, "textwar.region.build.aluminum-cost", {
-                value: 格式化(资源消耗["金属铝"] ?? 0),
-            }),
-        );
+        文本.push(`■ 金属铝消耗：${格式化(资源消耗["金属铝"] ?? 0)}`);
     }
     return 文本;
 }
@@ -312,18 +303,17 @@ export async function 执行预检查(ctx: Context, session: Session | undefined
     const { 用户资料 } = await 玩家检查(ctx, session);
 
     if (当前驻扎地区 !== 地区编号) {
-        抛文案错误("textwar.region.build.not-local", {
-            region: 当前驻扎地区 || 取文案(session, "textwar.region.build.no-region"),
-            action: 操作名,
-        });
+        throw new Error(
+            `你当前驻扎在 ${当前驻扎地区 || "未驻扎地区"}，仅驻扎在本地区的玩家可${操作名}`,
+        );
     }
 
     if (用户资料.生产次数 <= 0) {
-        抛文案错误("textwar.region.build.no-production-count");
+        throw new Error("生产次数不足");
     }
 
     if (用户资料.工人 * 用户资料.生产技术 <= 0) {
-        抛文案错误("textwar.region.build.zero-productivity");
+        throw new Error("当前生产力为零，无法修建");
     }
 
     return { id, username, 地区编号, 展示地区名称, 地区战略资料, 用户资料 };

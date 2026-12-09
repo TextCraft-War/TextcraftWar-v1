@@ -1,19 +1,16 @@
 import type { Context } from "koishi";
 import { 初始化服务记录 } from "#/世界";
 import { 会话检查 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 
 export function 初始化服务表(ctx: Context) {
     ctx.command("初始化服务表", {
         authority: 3,
-    }).action(async ({ session }) => {
+    }).action(async () => {
         try {
             const { created, 今天 } = await 初始化服务记录(ctx);
 
             if (created) {
-                return 取文案(session, "textwar.admin.preset.services.created", {
-                    date: 今天,
-                });
+                return `服务表初始化成功：已创建 service 记录，日期 ${今天}`;
             }
 
             const 全局状态机 = await ctx.database.get("征战服务表", {
@@ -22,7 +19,7 @@ export function 初始化服务表(ctx: Context) {
             const 服务记录 = 全局状态机[0];
 
             if (!服务记录) {
-                return 取文案(session, "textwar.admin.preset.services.missing-record");
+                return "服务表初始化失败：未找到 service 记录";
             }
 
             const 修复字段: {
@@ -46,14 +43,12 @@ export function 初始化服务表(ctx: Context) {
                     },
                     修复字段,
                 );
-                return 取文案(session, "textwar.admin.preset.services.repaired", {
-                    fields: Object.keys(修复字段).join("、"),
-                });
+                return `服务表已修复：${Object.keys(修复字段).join("、")}`;
             }
 
-            return 取文案(session, "textwar.admin.preset.services.already-ok");
+            return "服务表已是正常状态，无需初始化";
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -64,7 +59,7 @@ export function 地区洗牌(ctx: Context) {
     }).action(async ({ session }) => {
         会话检查(session);
 
-        await session.send(取文案(session, "textwar.admin.shuffle-regions.prepare"));
+        await session.send("准备为地区洗牌，请稍候...");
 
         try {
             const 所有陆地 = await ctx.database.get(
@@ -76,15 +71,13 @@ export function 地区洗牌(ctx: Context) {
             );
 
             if (所有陆地.length === 0) {
-                return 取文案(session, "textwar.admin.shuffle-regions.no-land");
+                return "错误：地形表中没有找到陆地数据，请先生成地形！";
             }
 
             const 陆地编号列表 = 所有陆地.map((地形) => 地形.地区编号);
             const 陆地总数 = 陆地编号列表.length;
 
-            await session.send(
-                取文案(session, "textwar.admin.shuffle-regions.found", { count: 陆地总数 }),
-            );
+            await session.send(`已找到 ${陆地总数} 处陆地，开始进行洗牌...`);
 
             for (let 倒序索引 = 陆地编号列表.length - 1; 倒序索引 > 0; 倒序索引--) {
                 const 随机索引 = Math.floor(Math.random() * (倒序索引 + 1));
@@ -123,18 +116,13 @@ export function 地区洗牌(ctx: Context) {
                 ]);
 
                 const 已处理数量 = Math.min(当前进度 + 分块大小, 陆地总数);
-                await session.send(
-                    取文案(session, "textwar.admin.shuffle-regions.progress", {
-                        done: 已处理数量,
-                        total: 陆地总数,
-                    }),
-                );
+                await session.send(`进度：${已处理数量} / ${陆地总数}`);
             }
 
-            return 取文案(session, "textwar.admin.shuffle-regions.done", { count: 陆地总数 });
+            return `洗牌完成。已准备好 ${陆地总数} 个随机地区供玩家领取。`;
         } catch (error) {
             ctx.logger("地区洗牌").error(error);
-            return 取文案(session, "textwar.admin.shuffle-regions.failed");
+            return "洗牌过程中发生内部错误，请检查后台日志。";
         }
     });
 }

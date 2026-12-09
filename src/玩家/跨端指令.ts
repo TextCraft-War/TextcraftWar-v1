@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
-import { 用户检查, 目标解析 } from "#/共享";
-import { 取文案, 带横幅回复, 指令错误转文本 } from "#/共享/i18n";
+import { 带横幅回复, 用户检查, 目标解析 } from "#/共享";
 import { 地区解析, 当前地区解析 } from "#/地区";
 import { 玩家联军检查 } from "#/联军";
 import { 玩家检查 } from "./查询与守卫.js";
@@ -14,12 +13,9 @@ export function 他的UID(ctx: Context) {
             try {
                 const { 目标用户名, 目标用户资料 } = await 目标解析(ctx, session, 目标);
 
-                return 取文案(session, "textwar.common.cross-platform.his-uid.reply", {
-                    user: 目标用户名,
-                    uid: 目标用户资料.uid,
-                });
+                return `${目标用户名} 的UID是：${目标用户资料.uid}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -32,9 +28,9 @@ export function 我的UID(ctx: Context) {
         .action(async ({ session }) => {
             try {
                 const { uid } = await 玩家检查(ctx, session);
-                return 取文案(session, "textwar.common.cross-platform.my-uid.reply", { uid });
+                return `你的UID是：${uid}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -47,17 +43,16 @@ export function 我的账户配置(ctx: Context) {
         .action(async ({ session }) => {
             try {
                 const { 用户配置 } = await 玩家检查(ctx, session);
-                return 取文案(session, "textwar.common.cross-platform.my-config.reply", {
-                    user: 用户配置.username,
-                    uid: 用户配置.uid,
-                    qq: 用户配置.onebot ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    tg: 用户配置.telegram ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    discord: 用户配置.discord ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    lastRename:
-                        用户配置.上次改名日期 ?? 取文案(session, "textwar.common.shared.no-record"),
-                });
+                return `===[征战文游]===
+${用户配置.username} 同志！
+以下是你的账号配置：
+■ UID: ${用户配置.uid}
+□ QQ: ${用户配置.onebot ?? "未绑定"}
+□ TG: ${用户配置.telegram ?? "未绑定"}
+□ Discord: ${用户配置.discord ?? "未绑定"}
+上次改名日期: ${用户配置.上次改名日期 ?? "无记录"}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -72,19 +67,16 @@ export function 地区配置(ctx: Context) {
                     ? await 地区解析(ctx, 规范地区编号)
                     : await 当前地区解析(ctx, session);
 
-                return 取文案(session, "textwar.common.cross-platform.region-config.reply", {
-                    regionId: 地区编号,
-                    name: 展示地区名称,
-                    qq: 地区配置资料.onebot ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    tg: 地区配置资料.telegram ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    discord:
-                        地区配置资料.discord ?? 取文案(session, "textwar.common.shared.not-bound"),
-                    lastRename:
-                        地区配置资料.上次改名日期 ??
-                        取文案(session, "textwar.common.shared.no-record"),
-                });
+                return `===[征战文游]===
+以下是此地区配置：
+■ 地区编号: ${地区编号}
+■ 地区名称: ${展示地区名称}
+□ QQ: ${地区配置资料.onebot ?? "未绑定"}
+□ TG: ${地区配置资料.telegram ?? "未绑定"}
+□ Discord: ${地区配置资料.discord ?? "未绑定"}
+上次改名日期: ${地区配置资料.上次改名日期 ?? "无记录"}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -99,20 +91,20 @@ export function 绑定地区(ctx: Context) {
 
             const 规范地区编号 = 地区编号?.trim();
             if (!规范地区编号) {
-                return 取文案(session, "textwar.common.cross-platform.bind-region.missing-region");
+                return "请提供地区编号";
             }
 
             用户检查(session);
             const platform = session.platform;
             const 群聊ID = session?.guildId?.trim();
             if (!群聊ID) {
-                return 取文案(session, "textwar.common.cross-platform.bind-region.require-group");
+                return "请在群聊中使用该指令";
             }
 
             const { 地区编号: 目标地区编号, 地区配置资料 } = await 地区解析(ctx, 规范地区编号);
 
             if (!联军资料.联军地区列表.includes(目标地区编号)) {
-                return 取文案(session, "textwar.common.cross-platform.bind-region.not-owned");
+                return "只能绑定本联军控制地区";
             }
 
             const 当前群绑定列表 = await ctx.database.get("征战地区配置表", {
@@ -120,21 +112,12 @@ export function 绑定地区(ctx: Context) {
             });
             const 当前群其他绑定 = 当前群绑定列表.find((记录) => 记录.地区编号 !== 目标地区编号);
             if (当前群其他绑定) {
-                return 取文案(
-                    session,
-                    "textwar.common.cross-platform.bind-region.group-already-bound",
-                    {
-                        regionId: 当前群其他绑定.地区编号,
-                    },
-                );
+                return `当前群已绑定地区：${当前群其他绑定.地区编号}`;
             }
 
             const 已绑定群聊 = 地区配置资料[platform as "onebot" | "discord" | "telegram"];
             if (已绑定群聊 && 已绑定群聊 !== 群聊ID) {
-                return 取文案(
-                    session,
-                    "textwar.common.cross-platform.bind-region.region-already-bound",
-                );
+                return "该地区在当前平台已绑定其他群聊";
             }
 
             await ctx.database.set(
@@ -147,12 +130,10 @@ export function 绑定地区(ctx: Context) {
                 },
             );
 
-            return 带横幅回复(session, "textwar.common.cross-platform.bind-region.reply", {
-                user: username,
-                regionId: 目标地区编号,
-            });
+            return 带横幅回复(`${username} 同志！
+地区绑定成功：${目标地区编号}`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -188,41 +169,39 @@ export function 绑定账户(ctx: Context) {
                 timer,
             });
 
-            return 带横幅回复(session, "textwar.common.cross-platform.bind-account.reply", {
-                user: username,
-                code,
-            });
+            return 带横幅回复(`${username} 同志!
+您的验证码为：${code}
+请在5分钟内在目标平台输入:
+  确认绑定 ${code}`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 
     ctx.command("确认绑定 <code:string>").action(async ({ session }, code) => {
         try {
             const task = 绑定任务池.get(code);
-            if (!task)
-                return 取文案(session, "textwar.common.cross-platform.bind-account.invalid-code");
+            if (!task) return "验证码无效或已过期";
 
             用户检查(session);
-            if (!session.userId)
-                return 取文案(session, "textwar.common.cross-platform.bind-account.no-user");
-            if (!session.platform)
-                return 取文案(session, "textwar.common.cross-platform.bind-account.no-platform");
+            if (!session.userId) return "无法获取用户信息";
+            if (!session.platform) return "无法获取平台信息";
             const platform = session.platform;
             const userId = session.userId;
 
             const [existing] = await ctx.database.get("征战玩家表", {
                 [platform]: userId,
             });
-            if (existing)
-                return 取文案(session, "textwar.common.cross-platform.bind-account.already-bound");
+            if (existing) return "此社交账号已有关联角色，无法重复绑定";
 
             task.targetPlatform = platform;
             task.targetUserId = userId;
 
-            return 带横幅回复(session, "textwar.common.cross-platform.bind-account.verified");
+            return 带横幅回复(`安全令牌验证成功！
+请用原平台账号输入:
+  最终同意`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 
@@ -233,7 +212,7 @@ export function 绑定账户(ctx: Context) {
             ([_, t]) => t.ownerId === id && t.targetUserId !== "",
         );
 
-        if (!entry) return 取文案(session, "textwar.common.cross-platform.bind-account.no-pending");
+        if (!entry) return "当前没有待确认的绑定申请。";
         const [code, task] = entry;
 
         try {
@@ -244,11 +223,11 @@ export function 绑定账户(ctx: Context) {
             clearTimeout(task.timer);
             绑定任务池.delete(code);
 
-            return 带横幅回复(session, "textwar.common.cross-platform.bind-account.done", {
-                user: username,
-            });
+            return 带横幅回复(`${username} 同志!
+双向握手成功
+账号互通已完成！`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }

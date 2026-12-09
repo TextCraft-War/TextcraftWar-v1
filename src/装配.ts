@@ -7,7 +7,6 @@ import {
     重置调度服务列表,
 } from "#/世界";
 import { 批量加载插件 } from "#/共享";
-import { 注册字典 } from "#/共享/i18n";
 import { 军事指令, 军事服务列表 } from "#/军事";
 import { 地区指令 } from "#/地区";
 import { 改名指令 } from "#/改名";
@@ -24,7 +23,6 @@ function 基础指令(ctx: Context) {
 const 指令插件列表 = [基础指令, 联军指令, 生产指令, 地区指令, 军事指令];
 
 export function 文游指令集(ctx: Context) {
-    注册字典(ctx);
     批量加载插件(ctx, 指令插件列表, "文游指令集模块");
 }
 

@@ -1,6 +1,14 @@
 import type { Context, Session } from "koishi";
-import { TRandom, 串行执行, 会话检查, 格式化, 玩家键, 用户检查, 获取注册Sqids } from "#/共享";
-import { 取文案, 带横幅回复, 指令错误转文本 } from "#/共享/i18n";
+import {
+    TRandom,
+    串行执行,
+    会话检查,
+    带横幅回复,
+    格式化,
+    玩家键,
+    用户检查,
+    获取注册Sqids,
+} from "#/共享";
 import type { 装备数量列 } from "#/军事";
 import { 军队装备数量列名单 } from "#/军事";
 import { 检查名称是否重复 } from "#/改名";
@@ -188,9 +196,7 @@ export function 注册(ctx: Context) {
                     const [配置] = await ctx.database.get("征战玩家配置表", {
                         [platform]: userId,
                     });
-                    return 取文案(session, "textwar.player.register.already-registered", {
-                        uid: 配置?.uid ?? "",
-                    });
+                    return `同志，你已经注册过了（UID: ${配置?.uid ?? ""}）`;
                 }
 
                 if (!(await 选定语言(session))) {
@@ -199,15 +205,17 @@ export function 注册(ctx: Context) {
 
                 const { username, 初始资源 } = await 创建新玩家档案(ctx, session, platform, userId);
 
-                return 带横幅回复(session, "textwar.player.register.reply", {
-                    user: username,
-                    workers: 格式化(初始资源.工人),
-                    steel: 格式化(初始资源.钢铁),
-                    oil: 格式化(初始资源.石油),
-                    supplies: 格式化(初始资源.生活资料),
-                });
+                return 带横幅回复(`${username} 同志 注册成功
+□ 新玩家注册奖励:
+■ 工人：${格式化(初始资源.工人)}
+■ 钢铁：${格式化(初始资源.钢铁)}
+■ 石油：${格式化(初始资源.石油)}
+■ 生活资料：${格式化(初始资源.生活资料)}
+
+发送[帮助]查看指令表
+发送[词典]查看设定`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -224,9 +232,8 @@ export function 签到(ctx: Context) {
                     const 用户资料 = 最新档案 ?? 档案快照;
 
                     if (用户资料.今日是否签到 === true) {
-                        return 带横幅回复(session, "textwar.player.checkin.already", {
-                            user: username,
-                        });
+                        return 带横幅回复(`${username} 同志！
+您今天已签到过了！`);
                     }
 
                     const 增加的工人 = TRandom(50, 100, 200);
@@ -250,16 +257,17 @@ export function 签到(ctx: Context) {
                         await ctx.database.set("征战玩家表", { id }, { 厂房: 10000 });
                     }
 
-                    return 取文案(session, "textwar.player.checkin.reply", {
-                        user: username,
-                        workers: 格式化(增加的工人),
-                        oil: 格式化(增加的石油),
-                        steel: 格式化(增加的钢铁),
-                        supplies: 格式化(增加的生活资料),
-                    });
+                    return `===[征战文游]===
+${username} 同志！
+今日报告，获得物资：
+■ 工人：+${格式化(增加的工人)}
+■ 石油：+${格式化(增加的石油)}
+■ 钢铁：+${格式化(增加的钢铁)}
+■ 生活资料：+${格式化(增加的生活资料)}
+□ 厂房已重置（如果不足）`;
                 });
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

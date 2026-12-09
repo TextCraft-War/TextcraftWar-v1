@@ -2,8 +2,7 @@
 
 import dayjs from "dayjs";
 import type { Context, Session } from "koishi";
-import { 格式化 } from "#/共享";
-import { 取文案, 带横幅回复, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
+import { 带横幅回复, 格式化 } from "#/共享";
 import { 更新玩家资料 } from "#/玩家";
 import { 特殊建筑库, type 特殊设施类型 } from "./建筑/建筑配置.js";
 import { 地区查询权限检查 } from "./权限服务.js";
@@ -69,20 +68,19 @@ async function 解析制取上下文(
     ctx: Context,
     session: Session | undefined,
     制取物: string,
-    动作键: "textwar.region.refine.action" | "textwar.region.extract.action",
+    动作名: string,
 ): Promise<制取上下文> {
     const 驻扎 = await 驻扎检查(ctx, session);
 
     if (驻扎.当前驻扎地区 !== 驻扎.地区编号) {
-        抛文案错误("textwar.region.build.not-local", {
-            region: 驻扎.当前驻扎地区 || 取文案(session, "textwar.region.build.no-region"),
-            action: 取文案(session, 动作键),
-        });
+        throw new Error(
+            `你当前驻扎在 ${驻扎.当前驻扎地区 || "未驻扎地区"}，仅驻扎在本地区的玩家可${动作名}`,
+        );
     }
 
     const 设施信息 = 制取物设施映射[制取物];
     if (!设施信息) {
-        抛文案错误("textwar.region.refine.unknown-product", { product: 制取物 });
+        throw new Error(`未知制取物：${制取物}`);
     }
 
     await 地区查询权限检查(ctx, session, 设施信息.权限动作 as any, 驻扎.地区编号);
@@ -104,11 +102,7 @@ function 校验资源充足(用户资料: any, 资源消耗: Record<string, numb
     for (const [key, need] of Object.entries(资源消耗)) {
         const have = 用户资料[key] ?? 0;
         if (have < need) {
-            抛文案错误("textwar.region.refine.resource-insufficient", {
-                resource: key,
-                needed: 格式化(need),
-                owned: 格式化(have),
-            });
+            throw new Error(`资源不足：需要 ${key}${格式化(need)}，你拥有 ${格式化(have)}`);
         }
     }
 }
@@ -130,19 +124,17 @@ function 选择制取建筑(
     if (Number.isFinite(Number(建筑编号))) {
         const 编号 = Math.max(1, Math.floor(Number(建筑编号) || 1));
         if (!映射[编号]) {
-            抛文案错误("textwar.region.refine.building-not-found", {
-                id: 编号,
-                name: 显示名,
-                ids: Object.keys(映射)
+            throw new Error(
+                `建筑#${编号} 不存在，该地区${显示名}编号为：${Object.keys(映射)
                     .sort((a, b) => Number(a) - Number(b))
-                    .join("、"),
-            });
+                    .join("、")}`,
+            );
         }
         if (映射[编号].建造进度 < 生产力需求) {
-            抛文案错误("textwar.region.refine.building-incomplete", { id: 编号 });
+            throw new Error(`建筑#${编号} 尚未建造完成，无法制取`);
         }
         if (映射[编号].是否制备中) {
-            抛文案错误("textwar.region.refine.building-busy", { id: 编号 });
+            throw new Error(`建筑#${编号} 正在制取中，请选择空闲建筑`);
         }
         return { 编号 };
     }
@@ -151,7 +143,7 @@ function 选择制取建筑(
         ([, v]) => !v?.是否制备中 && v?.建造进度 >= 生产力需求,
     );
     if (!空闲已建成) {
-        抛文案错误("textwar.region.refine.no-idle-building", { name: 显示名 });
+        throw new Error(`该地区没有已建成且空闲的${显示名}，无法制取`);
     }
     return { 编号: Number(空闲已建成[0]) };
 }
@@ -164,25 +156,16 @@ export function 制取地区资源(ctx: Context) {
             try {
                 const 制取物 = 制取物输入?.trim();
                 if (!制取物 || !(制取物 in 制取配置)) {
-                    抛文案错误("textwar.region.refine.invalid-product", {
-                        products: Object.keys(制取配置).join("、"),
-                    });
+                    throw new Error(`未知制取物，请选择：${Object.keys(制取配置).join("、")}`);
                 }
 
-                const 上下文 = await 解析制取上下文(
-                    ctx,
-                    session,
-                    制取物,
-                    "textwar.region.refine.action",
-                );
+                const 上下文 = await 解析制取上下文(ctx, session, 制取物, "发起制取");
                 const { id, username, 地区编号, 展示地区名称, 用户资料, 设施信息, 原始映射 } =
                     上下文;
 
                 const 生产力需求 = 特殊建筑库[设施信息.设施类型].生产力需求;
                 if (Object.keys(原始映射).length === 0) {
-                    抛文案错误("textwar.region.refine.no-facility", {
-                        name: 设施信息.显示名,
-                    });
+                    throw new Error(`该地区暂无${设施信息.显示名}，请先修建`);
                 }
 
                 const 同类设施 = Object.entries(原始映射).map(([编号, 数据]) => ({
@@ -196,10 +179,9 @@ export function 制取地区资源(ctx: Context) {
                 });
 
                 if (玩家制取中的) {
-                    抛文案错误("textwar.region.refine.busy-own", {
-                        name: 设施信息.显示名,
-                        id: 玩家制取中的.建筑编号,
-                    });
+                    throw new Error(
+                        `你正在${设施信息.显示名}#${玩家制取中的.建筑编号}制取中，请先完成当前制取`,
+                    );
                 }
 
                 const 映射: Record<number, any> = { ...原始映射 };
@@ -239,26 +221,17 @@ export function 制取地区资源(ctx: Context) {
                     } as any),
                 ]);
 
-                return 带横幅回复(session, "textwar.region.refine.reply", {
-                    user: username,
-                    region: 展示地区名称,
-                    regionId: 地区编号,
-                    id: 目标编号,
-                    product: 制取物,
-                    count: 格式化(cfg.产出数量),
-                    costs: Object.entries(资源消耗)
-                        .map(([k, v]) =>
-                            取文案(session, "textwar.region.refine.cost-entry", {
-                                resource: k,
-                                value: 格式化(v),
-                            }),
-                        )
-                        .join("、"),
-                    time: 时间,
-                    hours: 格式化(cfg.所需小时),
-                });
+                return 带横幅回复(`${username} 同志：
+■ 地区：${展示地区名称}（${地区编号}）
+■ 建筑目标：#${目标编号}
+■ 制取目标：${制取物} x${格式化(cfg.产出数量)}
+■ 消耗：${Object.entries(资源消耗)
+                    .map(([k, v]) => `${k}${格式化(v)}`)
+                    .join("、")}
+■ 制取开始时间：${时间}
+■ 预计需要：${格式化(cfg.所需小时)} 小时`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -278,12 +251,7 @@ export function 提取地区制取产物(ctx: Context) {
         .alias("提取产物")
         .action(async ({ session }, 制取物, 建筑编号) => {
             try {
-                const 上下文 = await 解析制取上下文(
-                    ctx,
-                    session,
-                    制取物 ?? "",
-                    "textwar.region.extract.action",
-                );
+                const 上下文 = await 解析制取上下文(ctx, session, 制取物 ?? "", "提取制取产物");
                 const { id, username, 地区编号, 展示地区名称, 用户资料, 设施信息, 原始映射 } =
                     上下文;
 
@@ -291,23 +259,25 @@ export function 提取地区制取产物(ctx: Context) {
 
                 const 目标编号 = 定位提取建筑(映射, 建筑编号);
                 if (!目标编号) {
-                    抛文案错误("textwar.region.extract.no-busy-building");
+                    throw new Error(
+                        "未找到正在制备的目标建筑，请指定建筑编号或等待制备完成后再提取",
+                    );
                 }
 
                 const 设施 = 映射[目标编号];
                 if (!设施) {
-                    抛文案错误("textwar.region.extract.building-not-found", { id: 目标编号 });
+                    throw new Error(`建筑#${目标编号} 未找到`);
                 }
                 if (!设施.是否制备中) {
-                    抛文案错误("textwar.region.extract.building-not-busy", { id: 目标编号 });
+                    throw new Error(`建筑#${目标编号} 当前未在制备中`);
                 }
                 if (!设施.建造时间) {
-                    抛文案错误("textwar.region.extract.time-missing-record", { id: 目标编号 });
+                    throw new Error(`建筑#${目标编号} 的制备时间记录缺失，无法判断是否完成`);
                 }
 
                 const cfg = (制取配置 as any)[制取物];
                 if (!cfg) {
-                    抛文案错误("textwar.region.refine.unknown-product", { product: 制取物 });
+                    throw new Error(`未知制取物：${制取物}`);
                 }
 
                 const 开始时间 = dayjs(设施.建造时间, "YYYY-MM-DD HH:mm");
@@ -316,10 +286,7 @@ export function 提取地区制取产物(ctx: Context) {
 
                 if (已过小时 < (cfg.所需小时 ?? 0)) {
                     const 尚需 = (cfg.所需小时 ?? 0) - 已过小时;
-                    抛文案错误("textwar.region.extract.not-finished", {
-                        remaining: 尚需,
-                        elapsed: 已过小时,
-                    });
+                    throw new Error(`制取尚未完成，还需约 ${尚需} 小时（已过 ${已过小时} 小时）`);
                 }
 
                 const 产出数量 = cfg.产出数量 ?? 1;
@@ -348,17 +315,13 @@ export function 提取地区制取产物(ctx: Context) {
                     } as any),
                 ]);
 
-                return 带横幅回复(session, "textwar.region.extract.reply", {
-                    user: username,
-                    region: 展示地区名称,
-                    regionId: 地区编号,
-                    id: 目标编号,
-                    product: 制取物,
-                    count: 格式化(产出数量),
-                    time: 现在.format("YYYY-MM-DD HH:mm"),
-                });
+                return 带横幅回复(`${username} 同志：
+■ 地区：${展示地区名称}（${地区编号}）
+■ 建筑：#${目标编号}
+■ 成果：${制取物} x${格式化(产出数量)}
+■ 完成时间：${现在.format("YYYY-MM-DD HH:mm")}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

@@ -7,7 +7,6 @@ import {
     type 联军权限等级,
     联军键,
 } from "#/共享";
-import { 抛文案错误 } from "#/共享/i18n";
 import { 更新玩家资料, 玩家检查 } from "#/玩家";
 import type { CoalitionArmy } from "./类型.js";
 
@@ -81,24 +80,24 @@ export async function 玩家联军检查(
 
     const 联军编号 = 玩家结果.用户资料.所在联军;
     if (!联军编号) {
-        抛文案错误("textwar.shared.session.not-in-coalition");
+        throw new Error("你不在任何联军中");
     }
 
     const [联军资料] = await ctx.database.get("征战联军表", { 联军编号 });
     if (!联军资料) {
-        抛文案错误("textwar.shared.session.data-missing");
+        throw new Error("数据异常：已记录所在联军但未找到联军档案，请联系管理员");
     }
 
     const 是否必须在成员列表 = options?.是否必须在成员列表 ?? true;
     if (是否必须在成员列表 && !联军资料.联军成员列表?.[玩家结果.uid]) {
-        抛文案错误("textwar.shared.session.not-in-member-list");
+        throw new Error("数据异常：你不在联军成员列表中，请联系管理员");
     }
 
     const 权限等级 = 获取联军权限等级(联军资料, 玩家结果.uid);
     const 最低权限等级 = options?.最低权限等级;
 
     if (typeof 最低权限等级 === "number" && 权限等级 < 最低权限等级) {
-        抛文案错误("textwar.shared.session.permission-denied", { level: 最低权限等级 });
+        throw new Error(`权限不足，需要联军${最低权限等级}级及以上权限`);
     }
 
     return {

@@ -1,7 +1,6 @@
 import type { Context, Session } from "koishi";
 import type { 玩家完整资料, 玩家解析结果 } from "#/共享";
 import { 会话检查 } from "#/共享";
-import { 抛文案错误 } from "#/共享/i18n";
 import type { Player, PlayerConfig, PlayerWarData } from "./类型.js";
 
 export function 获取玩家展示名称(
@@ -28,7 +27,7 @@ export async function 玩家检查(ctx: Context, session: Session | undefined): 
     });
 
     if (!玩家配置记录) {
-        抛文案错误("textwar.shared.session.not-registered");
+        throw new Error("同志，你还未注册");
     }
 
     const [[玩家档案记录], [玩家战争记录]] = await Promise.all([
@@ -37,11 +36,11 @@ export async function 玩家检查(ctx: Context, session: Session | undefined): 
     ]);
 
     if (!玩家档案记录) {
-        抛文案错误("textwar.shared.session.data-missing-profile");
+        throw new Error("数据异常：已找到账号但未发现玩家档案，请联系管理员");
     }
 
     if (!玩家战争记录) {
-        抛文案错误("textwar.shared.session.data-missing-war");
+        throw new Error("数据异常：已找到账号但未发现玩家战争档案，请联系管理员");
     }
 
     return {

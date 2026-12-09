@@ -1,6 +1,13 @@
 import type { Context } from "koishi";
-import { 串行执行, 会话检查, 全球数据键, 格式化, 玩家键, 生成随机图片片段 } from "#/共享";
-import { 取文案, 带横幅回复, 指令错误转文本 } from "#/共享/i18n";
+import {
+    串行执行,
+    会话检查,
+    全球数据键,
+    带横幅回复,
+    格式化,
+    玩家键,
+    生成随机图片片段,
+} from "#/共享";
 import { 累计联军成员贡献, 记录联军资本增量 } from "#/联军";
 import { 玩家检查 } from "../查询与守卫.js";
 
@@ -131,33 +138,33 @@ export function 生产(ctx: Context) {
 
             if (结果.文案键 !== "reply") {
                 if (结果.文案键 === "no-attempts") {
-                    return 取文案(session, "textwar.player.produce.work.no-attempts", {
-                        user: username,
-                    });
+                    return `【工业生产】
+${username} 同志：
+□ 生产次数不足`;
                 }
-                return 取文案(session, "textwar.player.produce.work.no-space", {
-                    user: username,
-                    workers: 格式化(结果.工人),
-                    factory: 格式化(结果.厂房),
-                });
+                return `【工业生产】
+${username} 同志：
+□ 厂房空间不够
+□ 需求：${格式化(结果.工人)}/${格式化(结果.厂房)}
+□ 命令：扩建厂房/领取厂房
+□ 其他命令：工人休假/召回工人`;
             }
 
             const 图片片段 = 生成随机图片片段(生产图片池, 生产图片概率);
 
-            const 文本消息 = 取文案(session, "textwar.player.produce.work.reply", {
-                user: username,
-                workers: 格式化(结果.工人),
-                output: 格式化(结果.总产出),
-                profit: 格式化(结果.利润),
-                tax: 格式化(结果.联军税额),
-                net: 格式化(结果.到手利润),
-                oldStability: 格式化(结果.原稳定度),
-                newStability: 格式化(结果.新稳定度),
-            });
+            const 文本消息 = `【工业生产】
+${username} 同志：
+====成功进行生产====
+■ 工人：${格式化(结果.工人)}
+■ 总产出：${格式化(结果.总产出)}
+■ 总盈利：${格式化(结果.利润)}
+■ 联军税收：${格式化(结果.联军税额)}
+■ 实际到手：${格式化(结果.到手利润)}
+■ 稳定度：${格式化(结果.原稳定度)} → ${格式化(结果.新稳定度)}`;
 
             return 图片片段 ? `${文本消息}\n${图片片段}` : 文本消息;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -170,7 +177,10 @@ export function 扩建厂房(ctx: Context) {
 
             // 负数/非整数会使成本为负绕过钢铁校验（钢铁+厂房双向套利），必须拦截
             if (数量 !== undefined && (!Number.isInteger(数量) || 数量 <= 0)) {
-                return 取文案(session, "textwar.player.produce.expand.invalid", { user: username });
+                return `【工业扩建】
+${username} 同志：
+□ 请输入正整数数量
+□ 示例：扩建厂房 5000（缺省 5000）`;
             }
 
             // 如果使用不带参数的形式，则扩建5000个空间
@@ -179,11 +189,11 @@ export function 扩建厂房(ctx: Context) {
 
             // 检查钢铁是否足够
             if (用户资料.钢铁 < 扩建成本) {
-                return 取文案(session, "textwar.player.produce.expand.steel-short", {
-                    user: username,
-                    cost: 格式化(扩建成本),
-                    have: 格式化(用户资料.钢铁),
-                });
+                return `【工业扩建】
+${username} 同志：
+□ 钢铁不足：（吨）
+需要 ${格式化(扩建成本)}
+□ 当前钢铁：${格式化(用户资料.钢铁)}`;
             }
 
             // 更新数据
@@ -201,15 +211,13 @@ export function 扩建厂房(ctx: Context) {
                 },
             );
 
-            return 取文案(session, "textwar.player.produce.expand.done", {
-                user: username,
-                oldFactory: 格式化(用户资料.厂房),
-                newFactory: 格式化(新厂房),
-                oldSteel: 格式化(用户资料.钢铁),
-                newSteel: 格式化(新钢铁),
-            });
+            return `【工业扩建】
+${username} 同志：
+===扩建完成===
+□ 厂房：${格式化(用户资料.厂房)} → ${格式化(新厂房)}
+□ 钢铁：${格式化(用户资料.钢铁)} → ${格式化(新钢铁)}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -222,20 +230,19 @@ export function 改进生产技术到(ctx: Context) {
 
             // 验证输入
             if (!目标等级 || 目标等级 <= 0) {
-                return 取文案(session, "textwar.player.produce.upgrade-tech.invalid-level");
+                return `请输入有效的目标等级！
+例如：改进生产技术到 100`;
             }
 
             const 当前等级 = 用户资料.生产技术;
 
             // 检查目标等级是否有效
             if (目标等级 > 150) {
-                return 取文案(session, "textwar.player.produce.upgrade-tech.level-cap");
+                return "目标等级不能超过150！当前上限：150级";
             }
 
             if (目标等级 <= 当前等级) {
-                return 取文案(session, "textwar.player.produce.upgrade-tech.level-too-low", {
-                    level: 当前等级,
-                });
+                return `目标等级必须高于当前等级！当前：${当前等级}级`;
             }
 
             // 根据公式 T(P) = floor((19*P + 130)^2 / 22201) 计算所需科技等级
@@ -243,11 +250,10 @@ export function 改进生产技术到(ctx: Context) {
 
             // 检查科技等级是否足够（校验字段与文案统一用 科技等级；原代码误比 生产技术）
             if (用户资料.科技等级 < 所需科技等级) {
-                return 带横幅回复(session, "textwar.player.produce.upgrade-tech.tech-short", {
-                    user: username,
-                    need: 所需科技等级,
-                    have: 用户资料.科技等级,
-                });
+                return 带横幅回复(`${username} 同志！
+您的科技等级不足！
+需要${所需科技等级}级科技
+当前科技等级：${用户资料.科技等级}级`);
             }
 
             // 计算所需的总生活资料
@@ -259,10 +265,7 @@ export function 改进生产技术到(ctx: Context) {
             // 检查生活资料是否足够
             if (用户资料.生活资料 < 所需生活资料) {
                 const 还差 = 所需生活资料 - 用户资料.生活资料;
-                return 取文案(session, "textwar.player.produce.upgrade-tech.supplies-short", {
-                    need: 格式化(所需生活资料),
-                    missing: 格式化(还差),
-                });
+                return `生活资料不足！需要：${格式化(所需生活资料)}，还差：${格式化(还差)}`;
             }
 
             // === 确认逻辑 ===
@@ -299,14 +302,11 @@ export function 改进生产技术到(ctx: Context) {
                 // 构建返回信息
                 const 升级等级数 = 目标等级 - 当前等级;
 
-                return 取文案(session, "textwar.player.produce.upgrade-tech.done", {
-                    user: username,
-                    from: 当前等级,
-                    to: 目标等级,
-                    levels: 升级等级数,
-                    supplies: 格式化(减少后的生活资料),
-                    cost: 格式化(所需生活资料),
-                });
+                return `===[征战文游]===
+${username} 同志：
+成功改进生产技术
+■生产技术：${当前等级}→${目标等级} (+${升级等级数}级)
+■生活资料：${格式化(减少后的生活资料)} (-${格式化(所需生活资料)})`;
             } else {
                 // === 发起确认 ===
                 UpgradeTimer[uid] = {
@@ -329,15 +329,15 @@ export function 改进生产技术到(ctx: Context) {
                     }
                 }, ConfirmTimeout);
 
-                return 取文案(session, "textwar.player.produce.upgrade-tech.confirm", {
-                    from: 当前等级,
-                    to: 目标等级,
-                    tech: 所需科技等级,
-                    supplies: 所需生活资料,
-                });
+                return `【工业生产】
+□从${当前等级}到${目标等级}
+■需求科技等级：${所需科技等级}
+■需求生活资料：${所需生活资料}
+□请在30秒内再次发送命令确认：
+改进生产技术到 ${目标等级}`;
             }
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }

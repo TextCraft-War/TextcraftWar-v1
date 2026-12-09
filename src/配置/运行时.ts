@@ -1,11 +1,11 @@
+import type { PluginConfig, 联军默认权限配置 } from "./配置类型.js";
 import {
     默认Sqids配置,
     默认信号塔配置,
     默认土木工程配置,
     默认地理配置,
     默认联军权限配置,
-} from "./defaults.js";
-import type { PluginConfig, 联军默认权限配置 } from "./types.js";
+} from "./默认配置.js";
 
 let 当前运行时配置: PluginConfig = {
     coalitionPermissionDefault: {

@@ -1,7 +1,6 @@
-import type { Context, Session } from "koishi";
+import type { Context } from "koishi";
 import { 尝试发送联军信号塔通报 } from "#/信号塔";
-import { 会话检查, 格式化, 目标解析 } from "#/共享";
-import { 取文案, 带横幅回复, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
+import { 会话检查, 带横幅回复, 格式化, 目标解析 } from "#/共享";
 import { 同步元首政体军衔 } from "#/军事";
 import { 更新玩家资料 } from "#/玩家";
 import {
@@ -43,11 +42,11 @@ export function 设置税率(ctx: Context) {
             try {
                 会话检查(session);
                 if (typeof 税率 !== "number" || !Number.isFinite(税率)) {
-                    return 取文案(session, "textwar.coalition.tax.invalid-number");
+                    return "税率必须是 0 到 100 的数字";
                 }
 
                 if (税率 < 0 || 税率 > 100) {
-                    return 取文案(session, "textwar.coalition.tax.out-of-range");
+                    return "税率必须在 0 到 100 之间";
                 }
 
                 const 权限等级需求 = await 玩家联军权限设置(ctx, session, "设置税率");
@@ -70,22 +69,17 @@ export function 设置税率(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.tax.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.tax.beacon-content", {
-                        user: username,
-                        old: 格式化税率显示(旧税率百分比),
-                        new: 格式化税率显示(新税率百分比),
-                    }),
+                    通报标题: "联军税务通报",
+                    通报内容: `${username} 将联军税率由 ${格式化税率显示(旧税率百分比)} 调整为 ${格式化税率显示(新税率百分比)}`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.tax.reply", {
-                    user: username,
-                    code: 联军编号,
-                    old: 格式化税率显示(旧税率百分比),
-                    new: 格式化税率显示(新税率百分比),
-                });
+                return 带横幅回复(`${username} 同志！
+联军税率设置成功
+■ 联军编号：${联军编号}
+■ 旧税率：${格式化税率显示(旧税率百分比)}
+■ 新税率：${格式化税率显示(新税率百分比)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -100,7 +94,7 @@ export function 分配生活资料(ctx: Context) {
             try {
                 会话检查(session);
                 if (!Number.isInteger(数量) || 数量 <= 0) {
-                    抛文案错误("textwar.coalition.assign.supplies.invalid-amount");
+                    throw new Error("分配数量必须是正整数");
                 }
 
                 const 权限等级需求 = await 玩家联军权限设置(ctx, session, "分配生活资料");
@@ -127,7 +121,7 @@ export function 分配生活资料(ctx: Context) {
                     );
 
                     if (目标用户资料.所在联军 !== 联军编号) {
-                        抛文案错误("textwar.coalition.assign.supplies.target-not-in-coalition");
+                        throw new Error("目标不在你的联军中，无法分配联军储备");
                     }
 
                     const [目标配置] = await ctx.database.get("征战玩家配置表", {
@@ -141,10 +135,9 @@ export function 分配生活资料(ctx: Context) {
                 }
 
                 if ((联军资料.联军生活资料 ?? 0) < 数量) {
-                    抛文案错误("textwar.coalition.assign.supplies.insufficient", {
-                        have: 格式化(联军资料.联军生活资料 ?? 0),
-                        need: 格式化(数量),
-                    });
+                    throw new Error(
+                        `联军生活资料不足：当前 ${格式化(联军资料.联军生活资料 ?? 0)}，需求 ${格式化(数量)}`,
+                    );
                 }
 
                 // 先扣联军库存再入账接收者：先入账后扣款会在中途失败时凭空增发
@@ -181,22 +174,15 @@ export function 分配生活资料(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.assign.supplies.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.assign.supplies.beacon-content", {
-                        user: username,
-                        target: 接收者显示名,
-                        supplies: 格式化(数量),
-                    }),
+                    通报标题: "联军后勤通报",
+                    通报内容: `${username} 向 ${接收者显示名} 分配了 ${格式化(数量)} 生活资料`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.assign.supplies.reply", {
-                    user: username,
-                    target: 接收者显示名,
-                    supplies: 格式化(数量),
-                    remaining: 格式化((联军资料.联军生活资料 ?? 0) - 数量),
-                });
+                return 带横幅回复(`${username} 同志：
+已向 ${接收者显示名} 分配联军资料 ${格式化(数量)}
+联军剩余资料：${格式化((联军资料.联军生活资料 ?? 0) - 数量)}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -219,24 +205,18 @@ export function 分配历史记录(ctx: Context) {
 
                 const 文本 = 历史列表.length
                     ? 历史列表
-                          .map((记录, 索引) =>
-                              取文案(session, "textwar.coalition.assign.log.entry", {
-                                  index: 索引 + 1,
-                                  time: 记录.时间,
-                                  assigner: 记录.分配者,
-                                  receiver: 记录.接收方,
-                                  amount: 格式化(记录.数量),
-                              }),
+                          .map(
+                              (记录, 索引) =>
+                                  `${索引 + 1}. ${记录.时间}｜${记录.分配者} → ${记录.接收方}｜${格式化(记录.数量)}`,
                           )
                           .join("\n")
-                    : 取文案(session, "textwar.coalition.assign.log.empty");
+                    : "暂无分配记录";
 
-                return 带横幅回复(session, "textwar.coalition.assign.log.reply", {
-                    user: username,
-                    list: 文本,
-                });
+                return 带横幅回复(`${username} 同志：
+联军生活资料分配历史：
+${文本}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -265,14 +245,12 @@ export function 选择政体(ctx: Context) {
 
                 const 目标政体 = 政体?.trim();
                 if (!目标政体 || !是否有效政体(目标政体)) {
-                    return 取文案(session, "textwar.coalition.polity.invalid");
+                    return "无效政体，请使用：民主制 / 威权制 / 极权制";
                 }
 
                 const 当前政体 = 联军资料.联军政治体制;
                 if (当前政体 === 目标政体) {
-                    return 取文案(session, "textwar.coalition.polity.already-current", {
-                        polity: 目标政体,
-                    });
+                    return `当前已是${目标政体}`;
                 }
 
                 const 我的贡献 = 获取成员联军贡献(联军资料, uid);
@@ -280,20 +258,14 @@ export function 选择政体(ctx: Context) {
                 if (当前政体 === 联军政体.民主制 && 目标政体 === 联军政体.极权制) {
                     const 前六总贡献 = 获取排除成员后前N贡献总和(联军资料, uid, 6);
                     if (我的贡献 <= 前六总贡献) {
-                        return 取文案(session, "textwar.coalition.polity.fail-to-totalitarian", {
-                            mine: 政体数字格式化(我的贡献),
-                            top6: 政体数字格式化(前六总贡献),
-                        });
+                        return `从民主制变更为极权制失败：你的贡献（${政体数字格式化(我的贡献)}）必须大于前六成员总贡献（${政体数字格式化(前六总贡献)}）`;
                     }
                 }
 
                 if (当前政体 === 联军政体.民主制 && 目标政体 === 联军政体.威权制) {
                     const 平均贡献 = 获取排除成员后平均贡献(联军资料, uid);
                     if (我的贡献 <= 平均贡献) {
-                        return 取文案(session, "textwar.coalition.polity.fail-to-authoritarian", {
-                            mine: 政体数字格式化(我的贡献),
-                            average: 政体数字格式化(平均贡献),
-                        });
+                        return `从民主制变更为威权制失败：你的贡献（${政体数字格式化(我的贡献)}）必须大于其他成员平均贡献（${政体数字格式化(平均贡献)}）`;
                     }
                 }
 
@@ -324,21 +296,15 @@ export function 选择政体(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.power.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.polity.beacon-content", {
-                        user: username,
-                        old: 当前政体,
-                        new: 目标政体,
-                    }),
+                    通报标题: "联军政务通报",
+                    通报内容: `${username} 将联军政体由 ${当前政体} 调整为 ${目标政体}`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.polity.reply", {
-                    user: username,
-                    polity: 目标政体,
-                    code: 联军编号,
-                });
+                return 带横幅回复(`${username} 同志！
+联军政体已切换为：${目标政体}
+■ 联军编号：${联军编号}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -370,43 +336,38 @@ export function 提权(ctx: Context) {
 
                 const 输入目标 = 目标?.trim();
                 if (!输入目标) {
-                    return 取文案(session, "textwar.coalition.power.specify-target");
+                    return "请指定目标用户：可以 @对方 或输入 UID";
                 }
 
                 const 输入等级 = 解析权限等级输入(权限等级);
                 if (输入等级 === null) {
-                    return 取文案(session, "textwar.coalition.power.invalid-level");
+                    return "权限等级必须是 1 到 4 的整数";
                 }
 
                 if (输入等级 === 4) {
-                    return 取文案(session, "textwar.coalition.power.set-level.level4-reserved");
+                    return "4级权限属于元首/总理职务，请使用设置元首或设置总理";
                 }
 
                 const { 目标用户名, 目标用户资料 } = await 目标解析(ctx, session, 输入目标);
 
                 const 目标UID = 目标用户资料.uid;
                 if (目标UID === uid) {
-                    return 取文案(session, "textwar.coalition.power.set-level.self");
+                    return "不能设置自己的权限等级";
                 }
 
                 if (目标用户资料.所在联军 !== 联军编号) {
-                    return 取文案(session, "textwar.coalition.power.not-in-coalition", {
-                        target: 目标用户名,
-                    });
+                    return `${目标用户名} 同志不在你的联军中`;
                 }
 
                 const 目标当前权限等级 = 获取联军成员权限等级(联军资料, 目标UID);
 
                 if (联军资料.联军政治体制 === 联军政体.民主制) {
-                    return 取文案(session, "textwar.coalition.power.set-level.democracy-forbidden");
+                    return "民主制下禁止手动设置成员权限等级";
                 }
 
                 if (联军资料.联军政治体制 === 联军政体.威权制) {
                     if (目标当前权限等级 === 4) {
-                        return 取文案(
-                            session,
-                            "textwar.coalition.power.set-level.authoritarian-level4",
-                        );
+                        return "威权制下不能调整四级权限成员的权限";
                     }
                 }
 
@@ -422,22 +383,15 @@ export function 提权(ctx: Context) {
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.power.beacon-title"),
-                    通报内容: 取文案(session, "textwar.coalition.power.set-level.beacon-content", {
-                        user: username,
-                        target: 目标用户名,
-                        level: 输入等级,
-                    }),
+                    通报标题: "联军政务通报",
+                    通报内容: `${username} 已将 ${目标用户名} 的成员权限调整为 ${输入等级} 级`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.power.set-level.reply", {
-                    user: username,
-                    target: 目标用户名,
-                    level: 输入等级,
-                    code: 联军编号,
-                });
+                return 带横幅回复(`${username} 同志！
+已将 ${目标用户名} 的权限设置为 ${输入等级} 级
+■ 联军编号：${联军编号}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -456,52 +410,33 @@ export function 设置联军权限(ctx: Context) {
 
                 const 目标操作 = 操作?.trim();
                 if (!目标操作 || !校验联军权限动作(目标操作)) {
-                    return 取文案(
-                        session,
-                        "textwar.coalition.power.set-permission.invalid-action",
-                        {
-                            actions: 联军权限动作列表.join(" / "),
-                        },
-                    );
+                    return `无效操作名，请使用：${联军权限动作列表.join(" / ")}`;
                 }
 
                 if (!校验联军权限等级(权限等级)) {
-                    return 取文案(session, "textwar.coalition.power.invalid-level");
+                    return "权限等级必须是 1 到 4 的整数";
                 }
 
                 const 最小可设置等级 = 获取政体可设置最小权限等级(联军资料.联军政治体制, 目标操作);
 
                 if (权限等级 < 最小可设置等级) {
-                    return 取文案(session, "textwar.coalition.power.set-permission.min-level", {
-                        polity: 联军资料.联军政治体制,
-                        action: 目标操作,
-                        minLevel: 最小可设置等级,
-                    });
+                    return `当前政体（${联军资料.联军政治体制}）下，${目标操作} 最低只能设置为 ${最小可设置等级} 级`;
                 }
 
                 await 设置联军操作权限(ctx, 联军编号, 目标操作, 权限等级);
 
                 await 尝试发送联军信号塔通报(ctx, {
                     联军编号,
-                    通报标题: 取文案(session, "textwar.coalition.power.beacon-title"),
-                    通报内容: 取文案(
-                        session,
-                        "textwar.coalition.power.set-permission.beacon-content",
-                        {
-                            user: username,
-                            action: 目标操作,
-                            level: 权限等级,
-                        },
-                    ),
+                    通报标题: "联军政务通报",
+                    通报内容: `${username} 将操作「${目标操作}」权限设置为 ${权限等级} 级`,
                 });
 
-                return 带横幅回复(session, "textwar.coalition.power.set-permission.reply", {
-                    user: username,
-                    action: 目标操作,
-                    level: 权限等级,
-                });
+                return 带横幅回复(`${username} 同志！
+联军权限更新成功
+■ 操作：${目标操作}
+■ 新需求等级：${权限等级}`);
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -573,7 +508,6 @@ const 职务配置列表: 职务设置配置[] = [
 ];
 
 function 校验政体职务规则(参数: {
-    session: Session;
     规则: 政体职务规则;
     政体名: string;
     职务名: string;
@@ -581,33 +515,18 @@ function 校验政体职务规则(参数: {
     目标权限: number;
     是否元首本人: boolean;
 }): string | null {
-    const { session, 规则, 政体名, 职务名, 操作者权限, 目标权限, 是否元首本人 } = 参数;
+    const { 规则, 政体名, 职务名, 操作者权限, 目标权限, 是否元首本人 } = 参数;
 
     if (规则.仅元首 && !是否元首本人) {
-        return 取文案(session, "textwar.coalition.power.set-role.only-leader", {
-            polity: 政体名,
-            post: 职务名,
-        });
+        return `${政体名}下，仅元首可以设置${职务名}`;
     }
     if (操作者权限 < 规则.操作者所需) {
-        return 取文案(session, "textwar.coalition.power.set-role.operator-level", {
-            polity: 政体名,
-            level: 规则.操作者所需,
-            post: 职务名,
-        });
+        return `${政体名}下仅${规则.操作者所需}级权限成员可以设置${职务名}`;
     }
     if (规则.目标精确匹配 ? 目标权限 !== 规则.目标所需 : 目标权限 < 规则.目标所需) {
         return 规则.目标精确匹配
-            ? 取文案(session, "textwar.coalition.power.set-role.target-exact", {
-                  polity: 政体名,
-                  level: 规则.目标所需,
-                  post: 职务名,
-              })
-            : 取文案(session, "textwar.coalition.power.set-role.target-min", {
-                  polity: 政体名,
-                  level: 规则.目标所需,
-                  post: 职务名,
-              });
+            ? `${政体名}下，只能设置${规则.目标所需}级权限成员为${职务名}`
+            : `${政体名}下，${职务名}目标至少需要${规则.目标所需}级权限`;
     }
     return null;
 }
@@ -633,26 +552,23 @@ function 注册职务设置指令(ctx: Context, 配置: 职务设置配置) {
 
             const 输入目标 = 目标?.trim();
             if (!输入目标) {
-                return 取文案(session, "textwar.coalition.power.specify-target");
+                return "请指定目标用户：可以 @对方 或输入 UID";
             }
 
             const { 目标用户名, 目标用户资料 } = await 目标解析(ctx, session, 输入目标);
 
             const 目标UID = 目标用户资料.uid;
             if (目标UID === uid) {
-                return 取文案(session, "textwar.coalition.power.set-role.self");
+                return "不能设置自己为目标";
             }
             if (目标用户资料.所在联军 !== 联军编号) {
-                return 取文案(session, "textwar.coalition.power.not-in-coalition", {
-                    target: 目标用户名,
-                });
+                return `${目标用户名} 同志不在你的联军中`;
             }
 
             const 目标权限等级 = 获取联军成员权限等级(联军资料, 目标UID);
             const 政体 = 联军资料.联军政治体制;
 
             const 拒绝原因 = 校验政体职务规则({
-                session,
                 规则: 配置.政体规则[政体],
                 政体名: 政体名称[政体],
                 职务名: 配置.职务名,
@@ -674,22 +590,15 @@ function 注册职务设置指令(ctx: Context, 配置: 职务设置配置) {
 
             await 尝试发送联军信号塔通报(ctx, {
                 联军编号,
-                通报标题: 取文案(session, "textwar.coalition.power.beacon-title"),
-                通报内容: 取文案(session, "textwar.coalition.power.set-role.beacon-content", {
-                    user: username,
-                    target: 目标用户名,
-                    post: 配置.职务名,
-                }),
+                通报标题: "联军政务通报",
+                通报内容: `${username} 已任命 ${目标用户名} 为联军${配置.职务名}`,
             });
 
-            return 带横幅回复(session, "textwar.coalition.power.set-role.reply", {
-                user: username,
-                target: 目标用户名,
-                post: 配置.职务名,
-                code: 联军编号,
-            });
+            return 带横幅回复(`${username} 同志！
+已将 ${目标用户名} 设置为联军${配置.职务名}
+■ 联军编号：${联军编号}`);
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }

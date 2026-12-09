@@ -1,5 +1,4 @@
 import { type Context, Logger, type Tables } from "koishi";
-import { 取文案 } from "#/共享/i18n";
 import { 计算栅格边长 } from "#/地区";
 import { 判定地区地形, 构建进度条, 获取容量上限, 读取地区基础数据 } from "./预设地区生成.js";
 
@@ -84,14 +83,12 @@ export function 初始化地区表(ctx: Context) {
         };
 
         try {
-            await 发送进度(() => 取文案(session, "textwar.admin.preset.regions.start"));
+            await 发送进度(() => "开始初始化地区表，正在读取地区基础数据...");
             const 地区基础数据 = await 读取地区基础数据();
             const 总数 = 地区基础数据.length;
 
             logger.info(`初始化地区表开始，总记录数 ${总数}`);
-            await 发送进度(() =>
-                取文案(session, "textwar.admin.preset.regions.loaded", { count: 总数 }),
-            );
+            await 发送进度(() => `数据读取完成：共 ${总数} 条，开始写入数据库...`);
 
             const 批次大小 = 500;
             let 已处理 = 0;
@@ -214,21 +211,15 @@ export function 初始化地区表(ctx: Context) {
                 if (已处理 % (批次大小 * 4) === 0 || 已处理 === 总数) {
                     const 进度 = 构建进度条(已处理, 总数);
                     logger.info(`初始化地区表进度 ${进度}`);
-                    await 发送进度(() =>
-                        取文案(session, "textwar.admin.preset.regions.progress", {
-                            progress: 进度,
-                        }),
-                    );
+                    await 发送进度(() => `初始化地区表进度：${进度}`);
                 }
             }
 
             logger.info(`初始化地区表完成，总处理 ${总数} 条`);
-            return 取文案(session, "textwar.admin.preset.regions.done", { count: 总数 });
+            return `地区表初始化完成：共处理 ${总数} 条地区数据`;
         } catch (error) {
             logger.error(`初始化地区表失败：${(error as Error).message}`);
-            return 取文案(session, "textwar.admin.preset.regions.failed", {
-                error: (error as Error).message,
-            });
+            return `初始化失败: ${(error as Error).message}`;
         }
     });
 }

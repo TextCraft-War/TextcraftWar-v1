@@ -1,7 +1,6 @@
 import dayjs from "dayjs";
 import type { Context } from "koishi";
 import { 会话检查, 格式化 } from "#/共享";
-import { 取文案, 抛文案错误, 指令错误转文本 } from "#/共享/i18n";
 import { 地区解析 } from "#/地区";
 import { 更新玩家资料, 玩家检查 } from "#/玩家";
 import { 玩家联军检查 } from "#/联军";
@@ -28,7 +27,7 @@ async function 解析本联军军队(
     const 结果 = await 玩家联军检查(ctx, session);
     const 军队 = await 军队解析(ctx, 编号);
     if (军队.所属联军编号 !== 结果.联军编号) {
-        抛文案错误("textwar.military.supply.not-own-army");
+        throw new Error("只能操作本联军的军队");
     }
     return { 结果, 军队 };
 }
@@ -43,18 +42,10 @@ export function 分配装备(ctx: Context) {
                 const { 实际数量 } = await 分配装备工作流(ctx, 军队, 结果, 装备 ?? "", 数量);
 
                 return 实际数量 > 0
-                    ? 取文案(session, "textwar.military.supply.equip.issued", {
-                          id: 军队.id,
-                          equipment: 装备 ?? "",
-                          count: 格式化(实际数量),
-                      })
-                    : 取文案(session, "textwar.military.supply.equip.reclaimed", {
-                          id: 军队.id,
-                          equipment: 装备 ?? "",
-                          count: 格式化(-实际数量),
-                      });
+                    ? `已向军队 #${军队.id} 拨出【${装备 ?? ""}】×${格式化(实际数量)}`
+                    : `已从军队 #${军队.id} 回收【${装备 ?? ""}】×${格式化(-实际数量)}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         },
     );
@@ -67,18 +58,15 @@ export function 发枪(ctx: Context) {
             try {
                 会话检查(session);
                 if (!数量 || 数量 <= 0) {
-                    return 取文案(session, "textwar.military.supply.rifle.invalid-count");
+                    return "发枪数量必须为正整数（回收请用：分配装备 编号 步兵装备 负数）";
                 }
                 const { 结果, 军队 } = await 解析本联军军队(ctx, session, 编号);
 
                 const { 实际数量 } = await 分配装备工作流(ctx, 军队, 结果, "步兵装备", 数量);
 
-                return 取文案(session, "textwar.military.supply.rifle.reply", {
-                    id: 军队.id,
-                    count: 格式化(实际数量),
-                });
+                return `已向军队 #${军队.id} 发放步兵装备 ×${格式化(实际数量)}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -92,14 +80,12 @@ export function 扩军(ctx: Context) {
                 const { 结果, 军队 } = await 解析本联军军队(ctx, session, 编号);
 
                 await 扩军工作流(ctx, 军队, 结果, 人力);
-                return 取文案(session, "textwar.military.supply.expand.reply", {
-                    id: 军队.id,
-                    name: 军队.名称,
-                    count: 格式化(人力),
-                    total: 格式化(军队.士兵数量 + 人力),
-                });
+                return `====[扩军]====
+军队 #${军队.id}（${军队.名称}）扩编 ${格式化(人力)} 人
+■ 现有兵力：${格式化(军队.士兵数量 + 人力)}
+■ 你的工人已同步扣减`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -111,14 +97,12 @@ export function 裁军(ctx: Context) {
             const { 结果, 军队 } = await 解析本联军军队(ctx, session, 编号);
 
             const { 实际裁减 } = await 裁军工作流(ctx, 军队, 结果, 人力);
-            return 取文案(session, "textwar.military.supply.cut.reply", {
-                id: 军队.id,
-                name: 军队.名称,
-                count: 格式化(实际裁减),
-                total: 格式化(军队.士兵数量 - 实际裁减),
-            });
+            return `====[裁军]====
+军队 #${军队.id}（${军队.名称}）裁减 ${格式化(实际裁减)} 人
+■ 现有兵力：${格式化(军队.士兵数量 - 实际裁减)}
+■ 士兵已转为你的工人`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
@@ -135,7 +119,7 @@ export function 进军(ctx: Context) {
                 const 结果 = await 玩家联军检查(ctx, session);
                 const 军队 = await 军队解析(ctx, 编号);
                 if (军队.所属联军编号 !== 结果.联军编号) {
-                    return 取文案(session, "textwar.military.action.not-own-army");
+                    return "只能指挥本联军的军队";
                 }
 
                 const { 行军分钟数, 预计到达时间 } = await 进军工作流(
@@ -147,64 +131,53 @@ export function 进军(ctx: Context) {
 
                 const 时长文本 =
                     行军分钟数 >= 60
-                        ? 取文案(session, "textwar.military.action.move.duration-hours", {
-                              hours: Math.floor(行军分钟数 / 60),
-                              minutes: Math.round(行军分钟数 % 60),
-                          })
-                        : 取文案(session, "textwar.military.action.move.duration-minutes", {
-                              minutes: Math.ceil(行军分钟数),
-                          });
+                        ? `${Math.floor(行军分钟数 / 60)} 小时 ${Math.round(行军分钟数 % 60)} 分钟`
+                        : `${Math.ceil(行军分钟数)} 分钟`;
 
-                return 取文案(session, "textwar.military.action.move.reply", {
-                    id: 军队.id,
-                    name: 军队.名称,
-                    region: 地区编号,
-                    duration: 时长文本,
-                    eta: dayjs(预计到达时间).format("MM-DD HH:mm"),
-                });
+                return `====[进军]====
+军队 #${军队.id}（${军队.名称}）已向 ${地区编号} 开拔
+■ 预计行军：${时长文本}
+■ 预计到达：${dayjs(预计到达时间).format("MM-DD HH:mm")}
+■ 若目标地区有敌军驻扎，抵达后将触发战斗`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
 
-type 战斗命令提示键 =
-    | "textwar.military.action.order.retreat-accepted"
-    | "textwar.military.action.order.hold-accepted"
-    | "textwar.military.action.order.cancel-accepted";
-
-function 注册战斗命令(ctx: Context, 指令名: string, 命令: 军队命令, 提示键: 战斗命令提示键) {
+function 注册战斗命令(ctx: Context, 指令名: string, 命令: 军队命令, 提示文本: string) {
     ctx.command(`${指令名} <编号:number>`).action(async ({ session }, 编号) => {
         try {
             会话检查(session);
             const 结果 = await 玩家联军检查(ctx, session);
             const 军队 = await 军队解析(ctx, 编号);
             if (军队.所属联军编号 !== 结果.联军编号) {
-                return 取文案(session, "textwar.military.action.not-own-army");
+                return "只能指挥本联军的军队";
             }
 
             await 下达命令工作流(ctx, 军队, 命令, 结果.uid);
-            return 取文案(session, "textwar.military.action.order.reply", {
-                id: 军队.id,
-                name: 军队.名称,
-                result: 取文案(session, 提示键),
-            });
+            return `军队 #${军队.id}（${军队.名称}）${提示文本}`;
         } catch (error) {
-            return 指令错误转文本(session, error);
+            return (error as Error).message;
         }
     });
 }
 
 export function 撤退(ctx: Context) {
-    注册战斗命令(ctx, "撤退", 军队命令.撤退, "textwar.military.action.order.retreat-accepted");
+    注册战斗命令(ctx, "撤退", 军队命令.撤退, "已接到撤退命令，将在下一轮结算时撤离战斗");
 }
 
 export function 死守(ctx: Context) {
-    注册战斗命令(ctx, "死守", 军队命令.死守, "textwar.military.action.order.hold-accepted");
+    注册战斗命令(
+        ctx,
+        "死守",
+        军队命令.死守,
+        "已接到死守命令：组织度归零也不会撤退，战至最后一兵一卒",
+    );
 }
 
 export function 取消死守(ctx: Context) {
-    注册战斗命令(ctx, "取消死守", 军队命令.正常, "textwar.military.action.order.cancel-accepted");
+    注册战斗命令(ctx, "取消死守", 军队命令.正常, "死守命令已取消，恢复正常作战");
 }
 
 // ==================== 侦察 ====================
@@ -219,12 +192,10 @@ export function 侦察(ctx: Context) {
                 const { id, username, 用户资料 } = await 玩家检查(ctx, session);
                 const 地区编号 = 地区编号参数?.trim();
                 if (!地区编号) {
-                    return 取文案(session, "textwar.military.scout.need-region");
+                    return "请指定地区编号，例如：侦察 1080";
                 }
                 if ((用户资料.侦察机 ?? 0) < 1) {
-                    return 取文案(session, "textwar.military.scout.no-scout", {
-                        user: username,
-                    });
+                    return `${username} 同志：你没有侦察机，无法进行空中侦察（可通过军事生产获得）`;
                 }
 
                 await 地区解析(ctx, 地区编号);
@@ -245,43 +216,24 @@ export function 侦察(ctx: Context) {
                     ctx,
                     [...驻军, ...来袭军队].map((军队) => 军队.所属联军编号),
                 );
-                const 驻军行 = 驻军.map((军队) =>
-                    取文案(session, "textwar.military.scout.garrison-entry", {
-                        id: 军队.id,
-                        number: 军队.番号,
-                        coalition: 名称缓存.get(军队.所属联军编号)!,
-                        status: 军队.状态,
-                        soldiers: 格式化(军队.士兵数量),
-                        organization: 组织度分级(军队.当前组织度比例),
-                        hp: HP分级(军队.当前HP比例),
-                    }),
+                const 驻军行 = 驻军.map(
+                    (军队) =>
+                        `  ■ #${军队.id} 第${军队.番号}军（${名称缓存.get(军队.所属联军编号)!}）状态 ${军队.状态}｜士兵 ${格式化(军队.士兵数量)}｜${组织度分级(军队.当前组织度比例)} / ${HP分级(军队.当前HP比例)}`,
                 );
-                const 来袭行 = 来袭军队.map((军队) =>
-                    取文案(session, "textwar.military.scout.incoming-entry", {
-                        id: 军队.id,
-                        number: 军队.番号,
-                        coalition: 名称缓存.get(军队.所属联军编号)!,
-                        eta: dayjs(军队.预计到达时间).format("MM-DD HH:mm"),
-                    }),
+                const 来袭行 = 来袭军队.map(
+                    (军队) =>
+                        `  ■ #${军队.id} 第${军队.番号}军（${名称缓存.get(军队.所属联军编号)!}）预计 ${dayjs(军队.预计到达时间).format("MM-DD HH:mm")} 抵达`,
                 );
 
                 await 更新玩家资料(ctx, id, { 侦察机: (用户资料.侦察机 ?? 0) - 1 });
 
-                return 取文案(session, "textwar.military.scout.reply", {
-                    region: 地区编号,
-                    garrisonCount: 驻军.length,
-                    garrison:
-                        驻军行.length > 0
-                            ? 驻军行.join("\n")
-                            : 取文案(session, "textwar.military.view-battle.empty-side"),
-                    incomingCount: 来袭军队.length,
-                    incoming:
-                        来袭行.length > 0
-                            ? 来袭行.join("\n")
-                            : 取文案(session, "textwar.military.view-battle.empty-side"),
-                });
+                return `====[侦察报告：${地区编号}地区]====
+---- 驻军（${驻军.length} 支）----
+${驻军行.length > 0 ? 驻军行.join("\n") : "  （无）"}
+---- 来袭敌军（${来袭军队.length} 支）----
+${来袭行.length > 0 ? 来袭行.join("\n") : "  （无）"}`;
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

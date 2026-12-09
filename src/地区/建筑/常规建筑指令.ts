@@ -1,6 +1,5 @@
 import type { Context, Session } from "koishi";
 import { 会话检查 } from "#/共享";
-import { 取文案, 指令错误转文本 } from "#/共享/i18n";
 import type { Player } from "#/玩家";
 import { 更新玩家资料, 玩家检查 } from "#/玩家";
 import { 更新地区战略资料, 更新地区资料, 驻扎检查 } from "../查询与守卫.js";
@@ -33,28 +32,21 @@ export function 读取地区容量(地区资料: Region, 建筑属性: 建筑属
 }
 
 export function 校验修建资格(
-    session: Session,
+    _session: Session,
     用户资料: Player,
     建筑属性: 建筑属性,
     容量: 地区容量,
 ): string | null {
     if (用户资料.科技等级 < 建筑属性.科技需求) {
-        return 取文案(session, "textwar.region.build.tech-insufficient", {
-            name: 建筑属性.显示名,
-            tech: 建筑属性.科技需求,
-        });
+        return `科技等级不足，修建${建筑属性.显示名}需要科技等级 ${建筑属性.科技需求}`;
     }
 
     if (用户资料.生产次数 <= 0) {
-        return 取文案(session, "textwar.region.build.no-production-count");
+        return "生产次数不足";
     }
 
     if (容量.当前值 >= 容量.上限值) {
-        return 取文案(session, "textwar.region.build.at-capacity", {
-            name: 建筑属性.显示名,
-            current: 格式化(容量.当前值),
-            capacity: 格式化(容量.上限值),
-        });
+        return `${建筑属性.显示名}已达上限（${格式化(容量.当前值)} / ${格式化(容量.上限值)}）`;
     }
 
     return null;
@@ -70,7 +62,7 @@ export interface 修建结算结果 {
 
 export async function 执行地区建筑修建(
     ctx: Context,
-    session: Session,
+    _session: Session,
     id: number,
     地区编号: string,
     用户资料: Player,
@@ -80,21 +72,18 @@ export async function 执行地区建筑修建(
 ): Promise<修建结算结果 | string> {
     const 单轮生产力 = 用户资料.工人 * 用户资料.生产技术;
     if (单轮生产力 <= 0) {
-        return 取文案(session, "textwar.region.build.zero-productivity");
+        return "当前生产力为零，无法修建";
     }
 
     if (单轮生产力 < 建筑属性.生产力需求) {
-        return 取文案(session, "textwar.region.build.insufficient-per-round", {
-            name: 建筑属性.显示名,
-            required: 格式化(建筑属性.生产力需求),
-        });
+        return `单轮生产力不足，修建${建筑属性.显示名}每轮至少需要 ${格式化(建筑属性.生产力需求)} 生产力`;
     }
 
     // 使用通用的最大轮次计算
     const 最大可执行轮次 = 计算最大可执行轮次(用户资料, 建筑属性.资源需求, 轮次);
 
     if (最大可执行轮次 <= 0) {
-        return 取文案(session, "textwar.region.build.insufficient-resources");
+        return "资源或生活资料不足，无法完成任意一轮修建";
     }
 
     const 单轮工资 = 用户资料.工人 * 用户资料.工人工资;
@@ -104,11 +93,7 @@ export async function 执行地区建筑修建(
     const 增量 = Math.min(剩余容量, 单轮生产力 * 实际轮次);
 
     if (增量 <= 0) {
-        return 取文案(session, "textwar.region.build.at-capacity", {
-            name: 建筑属性.显示名,
-            current: 格式化(容量.当前值),
-            capacity: 格式化(容量.上限值),
-        });
+        return `${建筑属性.显示名}已达上限（${格式化(容量.当前值)} / ${格式化(容量.上限值)}）`;
     }
 
     const 工资消耗 = 单轮工资 * 实际轮次;
@@ -142,24 +127,16 @@ export function 构建修建回报(参数: {
 }): string {
     const { session, username, 展示地区名称, 地区编号, 建筑属性, 轮次, 容量, 结算 } = 参数;
 
-    const 正文 = 取文案(session, "textwar.region.build.reply", {
-        user: username,
-        region: 展示地区名称,
-        regionId: 地区编号,
-        type: 建筑属性.显示名,
-        tech: 格式化(建筑属性.科技需求),
-        actual: 格式化(结算.实际轮次),
-        requested: 格式化(轮次),
-        delta: 格式化(结算.增量),
-        current: 格式化(容量.当前值),
-        updated: 格式化(结算.更新后当前值),
-        capacity: 格式化(容量.上限值),
-        wage: 格式化(结算.工资消耗),
-    });
+    const 正文 = `${username} 同志：
+■ 地区：${展示地区名称}（${地区编号}）
+■ 修建类型：${建筑属性.显示名}
+■ 科技需求：${格式化(建筑属性.科技需求)}
+■ 执行轮次：${格式化(结算.实际轮次)} / ${格式化(轮次)}
+■ 本次增量：${格式化(结算.增量)}
+■ 当前容量：${格式化(容量.当前值)} → ${格式化(结算.更新后当前值)} / ${格式化(容量.上限值)}
+■ 工资消耗：${格式化(结算.工资消耗)}`;
 
-    return [取文案(session, "textwar.banner"), 正文, ...组装消耗文本(session, 结算.资源消耗)].join(
-        "\n",
-    );
+    return ["====[征战文游]====", 正文, ...组装消耗文本(session, 结算.资源消耗)].join("\n");
 }
 
 export function 修建地区建筑(ctx: Context) {
@@ -176,21 +153,20 @@ export function 修建地区建筑(ctx: Context) {
                 const { 用户资料 } = await 玩家检查(ctx, session);
 
                 if (当前驻扎地区 !== 地区编号) {
-                    return 取文案(session, "textwar.region.build.not-local-build", {
-                        region: 当前驻扎地区 || 取文案(session, "textwar.region.build.no-region"),
-                    });
+                    return `你当前驻扎在 ${当前驻扎地区 || "未驻扎地区"}，仅驻扎在本地区的玩家可修建地区建筑`;
                 }
 
                 const 建筑属性 = 解析建筑类型(建筑类型输入);
                 if (!建筑属性) {
-                    return 取文案(session, "textwar.region.build.usage", {
-                        buildings: 所有建筑.map((项) => 项.name).join("/"),
-                    });
+                    return `=====[地区建筑]=====
+格式：修建地区建筑 <建筑类型> [轮次]
+支持：${所有建筑.map((项) => 项.name).join("/")}
+说明：每轮按当前生产力修建，消耗工资、资源与生产次数`;
                 }
 
                 const 轮次 = Number.isFinite(轮次输入) ? Math.floor(轮次输入 as number) : 1;
                 if (轮次 <= 0) {
-                    return 取文案(session, "textwar.region.build.invalid-rounds");
+                    return "请输入有效轮次（正整数）";
                 }
 
                 const 容量 = 读取地区容量(地区资料, 建筑属性);
@@ -225,7 +201,7 @@ export function 修建地区建筑(ctx: Context) {
                     结算,
                 });
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }
@@ -245,7 +221,7 @@ export function 修建地区堡垒(ctx: Context) {
 
                 const 轮次 = 解析轮次(轮次输入);
                 if (轮次 <= 0) {
-                    return 取文案(session, "textwar.region.fortress.invalid-rounds");
+                    return "请输入有效轮次（正整数）";
                 }
 
                 // 计算当前等级（从堡垒名称映射到数字）
@@ -264,16 +240,11 @@ export function 修建地区堡垒(ctx: Context) {
                 const 升级配置 = 堡垒升级库[目标等级];
 
                 if (!升级配置) {
-                    return 取文案(session, "textwar.region.fortress.max-level", {
-                        level: 格式化(当前等级),
-                    });
+                    return `地区堡垒已达最高等级（Lv.${格式化(当前等级)}）`;
                 }
 
                 if (用户资料.科技等级 < 升级配置.科技需求) {
-                    return 取文案(session, "textwar.region.fortress.tech-insufficient", {
-                        level: 目标等级,
-                        tech: 格式化(升级配置.科技需求),
-                    });
+                    return `科技等级不足，升级到堡垒 Lv.${目标等级} 需要科技等级 ${格式化(升级配置.科技需求)}`;
                 }
 
                 // 按需计算轮次：只执行满足生产力需求所需的最少轮次（防止多轮次过度付费）；
@@ -286,19 +257,13 @@ export function 修建地区堡垒(ctx: Context) {
                 );
 
                 if (可负担轮次 <= 0) {
-                    return 取文案(session, "textwar.region.fortress.insufficient-resources");
+                    return "资源或生活资料不足，无法完成任意一轮修建";
                 }
 
                 const 投入总生产力 = 每轮生产力 * 可负担轮次;
                 const 是否有足够生产力 = 投入总生产力 >= 升级配置.生产力需求;
                 if (!是否有足够生产力) {
-                    return 取文案(session, "textwar.region.fortress.insufficient-productivity", {
-                        level: 目标等级,
-                        required: 格式化(升级配置.生产力需求),
-                        perRound: 格式化(每轮生产力),
-                        rounds: 可负担轮次,
-                        total: 格式化(投入总生产力),
-                    });
+                    return `生产力不足：升到 Lv.${目标等级} 需要一次性投入 ${格式化(升级配置.生产力需求)} 生产力（当前每轮 ${格式化(每轮生产力)}，可执行 ${可负担轮次} 轮，合计 ${格式化(投入总生产力)}），请先扩充工人或生产技术`;
                 }
 
                 const { 工资消耗, 资源消耗 } = await 执行资源与工资结算(
@@ -325,31 +290,22 @@ export function 修建地区堡垒(ctx: Context) {
                     });
                 }
 
-                const 正文 = 取文案(session, "textwar.region.fortress.reply", {
-                    user: username,
-                    region: 展示地区名称,
-                    regionId: 地区编号,
-                    from: 格式化(当前等级),
-                    to: 格式化(是否有足够生产力 ? 目标等级 : 当前等级),
-                    target: 格式化(目标等级),
-                    tech: 格式化(升级配置.科技需求),
-                    invested: 格式化(投入总生产力),
-                    wage: 格式化(工资消耗),
-                });
+                const 正文 = `${username} 同志：
+■ 地区：${展示地区名称}（${地区编号}）
+■ 堡垒等级：Lv.${格式化(当前等级)} → Lv.${格式化(是否有足够生产力 ? 目标等级 : 当前等级)}
+■ 目标升级：Lv.${格式化(目标等级)}
+■ 科技需求：${格式化(升级配置.科技需求)}
+■ 本次投入生产力：${格式化(投入总生产力)}
+■ 工资消耗：${格式化(工资消耗)}`;
 
                 return [
-                    取文案(session, "textwar.banner"),
+                    "====[征战文游]====",
                     正文,
                     ...组装消耗文本(session, 资源消耗),
-                    取文案(
-                        session,
-                        是否有足够生产力
-                            ? "textwar.region.fortress.status-done"
-                            : "textwar.region.fortress.status-failed",
-                    ),
+                    是否有足够生产力 ? "■ 状态：升级完成" : "■ 状态：生产力不足，未升级",
                 ].join("\n");
             } catch (error) {
-                return 指令错误转文本(session, error);
+                return (error as Error).message;
             }
         });
 }

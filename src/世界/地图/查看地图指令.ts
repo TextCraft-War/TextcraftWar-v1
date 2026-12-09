@@ -1,6 +1,5 @@
 import type { Context } from "koishi";
 import { h } from "koishi";
-import { 取文案 } from "#/共享/i18n";
 import type { Region } from "#/地区";
 import { 玩家检查 } from "#/玩家";
 import { 玩家联军检查 } from "#/联军";
@@ -12,15 +11,15 @@ export function ViewMap(ctx: Context) {
         .action(async ({ session }) => {
             await 玩家检查(ctx, session);
 
-            await session?.send(取文案(session, "textwar.common.map.loading-full"));
+            await session?.send("正在获取最新的世界地图，请稍候...");
             try {
                 const buffer = await GenerateMap(ctx);
                 if (buffer) {
                     return h.image(buffer, "image/png");
                 }
-                return 取文案(session, "textwar.common.map.unavailable");
+                return "抱歉，世界地图当前不可用。可能是尚未生成或服务器出现问题，请稍后重试。";
             } catch {
-                return 取文案(session, "textwar.common.map.unavailable");
+                return "抱歉，世界地图当前不可用。可能是尚未生成或服务器出现问题，请稍后重试。";
             }
         });
 
@@ -41,33 +40,29 @@ export function ViewMap(ctx: Context) {
                     await ctx.database.get("征战地区表", { 地区编号: regionId })
                 )[0] as Region | undefined;
                 if (!目标地区 || 目标地区.栅格X == null || 目标地区.栅格Y == null) {
-                    return 取文案(session, "textwar.common.map.region-data-incomplete", {
-                        regionId,
-                    });
+                    return `地区编号 ${regionId} 的数据不完整。`;
                 }
-                centerName = 取文案(session, "textwar.common.map.center-region", { regionId });
+                centerName = `地区 ${regionId}`;
                 centerGridX = 目标地区.栅格X;
                 centerGridY = 目标地区.栅格Y;
             } else {
                 const { 联军资料 } = await 玩家联军检查(ctx, session);
                 const 首都编号 = 联军资料.联军首都;
                 if (!首都编号) {
-                    return 取文案(session, "textwar.common.map.no-capital");
+                    return "您的联军尚未指定首都，无法生成局部地图。请指定地区编号，或联系管理员设置首都。";
                 }
                 const 首都地区 = (
                     await ctx.database.get("征战地区表", { 地区编号: 首都编号 })
                 )[0] as Region | undefined;
                 if (!首都地区 || 首都地区.栅格X == null || 首都地区.栅格Y == null) {
-                    return 取文案(session, "textwar.common.map.capital-data-incomplete");
+                    return "错误：联军首都地区数据不完整，请联系管理员。";
                 }
-                centerName = 取文案(session, "textwar.common.map.center-capital");
+                centerName = "联军首都";
                 centerGridX = 首都地区.栅格X;
                 centerGridY = 首都地区.栅格Y;
             }
 
-            await session?.send(
-                取文案(session, "textwar.common.map.loading-partial", { center: centerName }),
-            );
+            await session?.send(`正在为您生成以${centerName}为中心的局部地图，请稍候...`);
             try {
                 const buffer = await GenerateMap(ctx, {
                     centerGridX,
@@ -77,13 +72,13 @@ export function ViewMap(ctx: Context) {
                 if (buffer) {
                     return h.image(buffer, "image/png");
                 }
-                return 取文案(session, "textwar.common.map.partial-failed");
+                return "生成局部地图失败，请联系管理员检查后台日志。";
             } catch (error) {
                 if (error instanceof Error && error.message) {
                     return error.message;
                 }
                 console.error(`为玩家 ${uid} 生成局部地图时出错:`, error);
-                return 取文案(session, "textwar.common.map.partial-error");
+                return "生成局部地图时遇到未知错误。";
             }
         });
 }

@@ -1,4 +1,3 @@
-export * from "./i18n/index.js";
 export * from "./事件.js";
 export * from "./工具.js";
 export * from "./版本日志.js";
